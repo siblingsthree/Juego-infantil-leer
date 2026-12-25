@@ -10,7 +10,7 @@ const App = (() => {
   let runToken = 0;
   let view = { name: 'home' };
 
-  const MASCOT = '🦉';
+  const lia = (pose, cls = '') => `<img class="lia ${cls}" src="${IMG[pose]}" alt="" draggable="false">`;
 
   function setTop({ title, back, dotsHtml = '' }) {
     topTitle.textContent = title;
@@ -33,7 +33,7 @@ const App = (() => {
     screen.innerHTML = `
       <section class="home">
         <div class="hero">
-          <button class="mascot" id="mascot" aria-label="Lía la lechuza">${resting ? '😴' : MASCOT}</button>
+          <button class="mascot" id="mascot" aria-label="Lía la lechuza">${lia(resting ? 'duerme' : 'lia')}</button>
           <div class="bubble">${resting ? 'Lía descansa. Hoy ya hemos jugado. ¡Hasta mañana!' : `¡Hola${Settings.get().childName ? ', <b>' + U.esc(Settings.get().childName) + '</b>' : ''}! Soy <b>Lía</b>. ¿Qué quieres aprender hoy?`}</div>
         </div>
         <div class="worlds">
@@ -51,7 +51,7 @@ const App = (() => {
           <span class="muted">${done} de ${total} lecciones</span>
         </div>
       </section>`;
-    screen.querySelector('#mascot').onclick = () => { Sfx.play('pop'); Voice.say(`¡Hola${Settings.get().childName ? ', ' + Settings.get().childName : ''}! Soy Lía la lechuza. Toca un mundo para empezar a jugar.`); };
+    screen.querySelector('#mascot').onclick = () => { Sfx.play('pop'); const n = Settings.get().childName; const hola = '¡Hola! '; const rest = resting ? 'Hoy ya hemos jugado. ¡Hasta mañana!' : 'Soy Lía, la lechuza. Toca un mundo para empezar a jugar.'; Voice.say(hola + (n && (Voice.has(n) || !Voice.recorded()) ? n + '. ' : '') + rest); };
     screen.querySelectorAll('.world').forEach(b => b.onclick = () => {
       if (Session.isClosed()) { Sfx.play('no'); Voice.say('Hoy ya hemos jugado. Un adulto puede abrirlo en ajustes.'); b.classList.add('wrong'); setTimeout(() => b.classList.remove('wrong'), 600); return; }
       Sfx.play('tap'); world(b.dataset.w);
@@ -71,7 +71,7 @@ const App = (() => {
         ${w.lessons.map((l, i) => {
           const unlocked = Progress.isUnlocked(w, i);
           const st = Progress.stars(l.id);
-          const sayName = l.letter ? (DATA.VOWELS.includes(l.letter) ? `La vocal ${l.letter}` : `La letra ${DATA.LETTERS[l.letter].name}`) : l.title;
+          const sayName = l.letter ? (DATA.VOWELS.includes(l.letter) ? `La vocal: ${l.letter}` : l.syllables ? `Las sílabas: ${l.syllables.join(', ')}` : `La letra: ${DATA.LETTERS[l.letter].name}`) : l.title;
           return `<button class="lesson ${unlocked ? '' : 'locked'} ${st ? 'done' : ''}" data-i="${i}" data-say="${U.esc(unlocked ? sayName : 'Cerrado. Primero termina la lección anterior')}" ${unlocked ? '' : 'aria-disabled="true"'}>
             <span class="lesson-emoji">${unlocked ? l.emoji : '🔒'}</span>
             <span class="lesson-title font-letters">${U.esc(l.title)}</span>
@@ -104,9 +104,11 @@ const App = (() => {
         if (Math.random() < 0.4) Confetti.burst(50);
         // Se espera a que la voz termine (con tope), porque la siguiente pantalla cancela lo que esté sonando.
         const t = text || U.pick(DATA.PRAISES);
-        const estimate = Math.min(7000, 500 + t.length * 80 / (Settings.get().rate || 0.9));
+        cheer();
+        // Con voz grabada se sabe cuánto dura; con la del dispositivo se calcula por la longitud.
+        const estimate = Voice.duration(t) || Math.min(7000, 500 + t.length * 80 / (Settings.get().rate || 0.9));
         // Algunos navegadores avisan del final antes de tiempo o no avisan: se espera lo que dure según su longitud.
-        await Promise.race([Promise.all([Voice.say(t), U.wait(estimate)]), U.wait(8000)]);
+        await Promise.race([Promise.all([Voice.say(t), U.wait(estimate)]), U.wait(Math.max(8000, estimate + 1500))]);
         await U.wait(300);
       },
     };
@@ -149,6 +151,7 @@ const App = (() => {
       : stars === 3 ? 'Lección completada. Ya la has practicado tres veces: se nota.' : stars === 2 ? 'Lección completada. Cada vez que la repites, la aprendes mejor.' : 'Lección completada. Si la repites otro día, ganarás otra estrella.');
     screen.innerHTML = `
       <section class="summary">
+        ${lia(closing ? 'duerme' : 'feliz', 'big')}
         <div class="summary-stars">${[1, 2, 3].map(n => `<span class="big-star ${n <= stars ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</span>`).join('')}</div>
         <h2>${closing ? 'Hemos terminado por hoy' : '¡Lección completada!'}</h2>
         ${firstTime ? `<p class="sticker-earned">Nueva pegatina para tu álbum: <span class="emoji">${l.emoji}</span></p>` : '<p class="muted">Esta pegatina ya la tenías. Repetir también cuenta.</p>'}
@@ -170,10 +173,7 @@ const App = (() => {
   /* ---------- Sesión: termina sola a los N minutos (EdTech Hub 2025; OMS/AAP/AEP) ---------- */
   const Session = (() => {
     let startedAt = 0, closed = false, lastLog = 0;
-    function start() {
-    document.getElementById('version').textContent = 'v ' + DATA.VERSION;
-    backBtn.innerHTML = ICONS.raw('back');
-    settingsBtn.innerHTML = ICONS.raw('gear'); if (!startedAt) { startedAt = Date.now(); lastLog = startedAt; } }
+    function start() { if (!startedAt) { startedAt = Date.now(); lastLog = startedAt; } }
     function minutes() { return startedAt ? Math.round((Date.now() - startedAt) / 60000) : 0; }
     function lessonDone() { const now = Date.now(); Progress.logSession(Math.max(1, Math.round((now - lastLog) / 60000))); lastLog = now; }
     function shouldClose() { const lim = Settings.get().sessionMinutes; return !closed && lim > 0 && startedAt && (Date.now() - startedAt) >= lim * 60000; }
@@ -190,11 +190,18 @@ const App = (() => {
     if (view.name !== 'lesson') return;
     idleTimer = setTimeout(() => {
       const sp = document.querySelector('#screen #sp');
-      if (sp && modal.hidden && view.name === 'lesson' && !speechSynthesis.speaking) sp.onclick && sp.onclick();
+      if (sp && modal.hidden && view.name === 'lesson' && !Voice.speaking()) sp.onclick && sp.onclick();
       resetIdle();
     }, 20000);
   }
   ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, resetIdle, true));
+
+  /* Lía se alegra un momento con cada acierto. */
+  function cheer() {
+    const img = document.querySelector('#screen .speak-btn img');
+    if (!img) return;
+    img.src = IMG.feliz; img.parentElement.classList.add('cheer');
+  }
 
   /* ---------- Álbum de pegatinas ---------- */
   function album() {
@@ -204,7 +211,7 @@ const App = (() => {
     const have = Progress.load().stickers;
     const all = DATA.WORLDS.flatMap(w => w.lessons.map(l => l.emoji));
     const uniq = [...new Set(all)];
-    Voice.say(have.length ? `Tienes ${have.length} pegatinas.` : 'Tu álbum está vacío. Completa una lección para ganar tu primera pegatina.');
+    Voice.say(have.length ? '¡Mira tus pegatinas!' : 'Tu álbum está vacío. Completa una lección para ganar tu primera pegatina.');
     screen.innerHTML = `
       <section class="album">
         <p class="muted">${have.length} de ${uniq.length} pegatinas</p>
@@ -252,10 +259,11 @@ const App = (() => {
       </div>
       <div class="field">
         <label for="voice">Voz</label>
-        <select id="voice" ${voices.length ? '' : 'disabled'}>
-          ${voices.length ? voices.map(v => `<option value="${U.esc(v.voiceURI)}" ${cur && v.voiceURI === cur.voiceURI ? 'selected' : ''}>${U.esc(v.name)} (${U.esc(v.lang)})</option>`).join('') : '<option>No hay voces en español en este dispositivo</option>'}
+        <select id="voice">
+          ${Voice.hasClips ? `<option value="lia" ${Voice.recorded() ? 'selected' : ''}>Lía (voz grabada, recomendada)</option>` : ''}
+          ${voices.length ? voices.map(v => `<option value="${U.esc(v.voiceURI)}" ${!Voice.recorded() && cur && v.voiceURI === cur.voiceURI ? 'selected' : ''}>${U.esc(v.name)} (${U.esc(v.lang)})</option>`).join('') : '<option disabled>No hay más voces en español en este dispositivo</option>'}
         </select>
-        <small>${Voice.supported ? 'Las voces las pone el navegador. En Chrome, Edge y Safari (iPad) suele haber voz en español.' : 'Este navegador no tiene síntesis de voz. Prueba con Chrome, Edge o Safari.'}</small>
+        <small>Lía suena igual en todos los dispositivos y no necesita conexión una vez cargada. Las demás voces las pone el navegador.</small>
       </div>
       <div class="field">
         <label>Micrófono (actividades "Dilo tú" y "Lee en voz alta")</label>
@@ -334,7 +342,7 @@ const App = (() => {
     q('#caseMode').onchange = e => Settings.set({ caseMode: e.target.value });
     q('#childName').oninput = e => Settings.set({ childName: e.target.value.trim() });
     q('#traceStrict').onchange = e => Settings.set({ traceStrict: +e.target.value });
-    q('#voice').onchange = e => { Settings.set({ voiceURI: e.target.value }); Voice.refresh(); };
+    q('#voice').onchange = e => { Settings.set(e.target.value === 'lia' ? { voiceMode: 'lia' } : { voiceMode: 'device', voiceURI: e.target.value }); Voice.refresh(); };
     q('#rate').oninput = e => { q('#rateOut').value = e.target.value; Settings.set({ rate: +e.target.value }); };
     q('#freeMode').onchange = e => Settings.set({ freeMode: e.target.checked });
     q('#sessionMinutes').oninput = e => { Settings.set({ sessionMinutes: +e.target.value }); q('#sessionOut').value = +e.target.value || 'sin límite'; };
@@ -478,6 +486,9 @@ const App = (() => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
 
   function start() {
+    document.getElementById('version').textContent = 'v ' + DATA.VERSION;
+    backBtn.innerHTML = ICONS.raw('back');
+    settingsBtn.innerHTML = ICONS.raw('gear');
     if (!Voice.supported) {
       const b = document.createElement('div'); b.className = 'banner';
       b.textContent = 'Este navegador no tiene voz. El juego funciona, pero sin audio. Prueba con Chrome, Edge o Safari.';
@@ -486,6 +497,8 @@ const App = (() => {
     home();
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
+      // Con el juego ya en marcha, se guarda toda la voz (unos 6 MB) para poder jugar sin conexión.
+      navigator.serviceWorker.ready.then(r => setTimeout(() => r.active && r.active.postMessage('guardar-voz'), 4000));
     }
   }
   return { start, home };

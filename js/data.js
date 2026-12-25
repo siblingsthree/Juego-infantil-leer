@@ -3,7 +3,7 @@
    Orden de consonantes según el método silábico habitual en español:
    primero las de trazo y sonido más sencillos (m, p, s, l, t, n, d). */
 const DATA = (() => {
-  const VERSION = '2026-10-26.20';
+  const VERSION = '2026-12-25.21';
   const VOWELS = ['a', 'e', 'i', 'o', 'u'];
   const CONSONANTS = ['m', 'p', 's', 'l', 't', 'n', 'd', 'f', 'r', 'b', 'c', 'g', 'v', 'z', 'ñ', 'j', 'y', 'h', 'qu', 'ch', 'll'];
   // Consonantes continuas (se pueden alargar: mmm, sss): más fáciles para oír el sonido inicial.
@@ -64,7 +64,7 @@ const DATA = (() => {
     W('nota', ['no', 'ta'], '🎵', 1), W('seta', ['se', 'ta'], '🍄', 1),
     W('ola', ['o', 'la'], '🌊', 1), W('paloma', ['pa', 'lo', 'ma'], '🕊️', 1),
     W('pelota', ['pe', 'lo', 'ta'], '⚽', 1), W('tomate', ['to', 'ma', 'te'], '🍅', 1),
-    W('paleta', ['pa', 'le', 'ta'], '🍭', 1), W('patata', ['pa', 'ta', 'ta'], '🥔', 1),
+    W('paleta', ['pa', 'le', 'ta'], '🎨', 1), W('patata', ['pa', 'ta', 'ta'], '🥔', 1),
     W('pepino', ['pe', 'pi', 'no'], '🥒', 1), W('maleta', ['ma', 'le', 'ta'], '🧳', 1),
     W('casa', ['ca', 'sa'], '🏠', 2), W('gato', ['ga', 'to'], '🐱', 2),
     W('rana', ['ra', 'na'], '🐸', 2), W('bebé', ['be', 'bé'], '👶', 2),
@@ -88,7 +88,7 @@ const DATA = (() => {
     W('cometa', ['co', 'me', 'ta'], '🪁', 2), W('música', ['mú', 'si', 'ca'], '🎶', 2),
     W('mariposa', ['ma', 'ri', 'po', 'sa'], '🦋', 2), W('teléfono', ['te', 'lé', 'fo', 'no'], '📞', 2),
     W('queso', ['que', 'so'], '🧀', 3), W('coche', ['co', 'che'], '🚗', 3), W('leche', ['le', 'che'], '🥛', 3),
-    W('llave', ['lla', 've'], '🔑', 3), W('pollo', ['po', 'llo'], '🐔', 3), W('gallina', ['ga', 'lli', 'na'], '🐓', 3),
+    W('llave', ['lla', 've'], '🔑', 3), W('pollo', ['po', 'llo'], '🐥', 3), W('gallina', ['ga', 'lli', 'na'], '🐓', 3),
     W('chocolate', ['cho', 'co', 'la', 'te'], '🍫', 3), W('cebolla', ['ce', 'bo', 'lla'], '🧅', 3), W('máquina', ['má', 'qui', 'na'], '🤖', 3),
     // Nivel 4: sílabas inversas (al, es), cerradas (sol, pan) y trabadas (pla, tre).
     W('sol', ['sol'], '☀️', 4), W('pan', ['pan'], '🍞', 4), W('mar', ['mar'], '🌊', 4), W('pez', ['pez'], '🐟', 4),
@@ -98,7 +98,7 @@ const DATA = (() => {
     W('balón', ['ba', 'lón'], '🏀', 4), W('pastel', ['pas', 'tel'], '🎂', 4), W('tambor', ['tam', 'bor'], '🥁', 4),
     W('pulpo', ['pul', 'po'], '🐙', 4), W('cerdo', ['cer', 'do'], '🐷', 4), W('delfín', ['del', 'fín'], '🐬', 4),
     W('plato', ['pla', 'to'], '🍽️', 4), W('globo', ['glo', 'bo'], '🎈', 4), W('fresa', ['fre', 'sa'], '🍓', 4),
-    W('bruja', ['bru', 'ja'], '🧙', 4), W('cebra', ['ce', 'bra'], '🦓', 4), W('tigre', ['ti', 'gre'], '🐯', 4),
+    W('bruja', ['bru', 'ja'], '🧙‍♀️', 4), W('cebra', ['ce', 'bra'], '🦓', 4), W('tigre', ['ti', 'gre'], '🐯', 4),
     W('dragón', ['dra', 'gón'], '🐉', 4), W('tortuga', ['tor', 'tu', 'ga'], '🐢', 4), W('estrella', ['es', 'tre', 'lla'], '⭐', 4),
     W('princesa', ['prin', 'ce', 'sa'], '👸', 4), W('elefante', ['e', 'le', 'fan', 'te'], '🐘', 4), W('caracol', ['ca', 'ra', 'col'], '🐌', 4),
   ];
@@ -117,7 +117,7 @@ const DATA = (() => {
     { w: 'tren', e: '🚂', l: 't' }, { w: 'nariz', e: '👃', l: 'n' }, { w: 'dinosaurio', e: '🦖', l: 'd' },
     { w: 'flor', e: '🌸', l: 'f' }, { w: 'reloj', e: '⌚', l: 'r' }, { w: 'barco', e: '⛵', l: 'b' },
     { w: 'caracol', e: '🐌', l: 'c' }, { w: 'globo', e: '🎈', l: 'g' }, { w: 'violín', e: '🎻', l: 'v' },
-    { w: 'zorro', e: '🦊', l: 'z' }, { w: 'ñu', e: '🐃', l: 'ñ' }, { w: 'jamón', e: '🍖', l: 'j' }, { w: 'yate', e: '🛥️', l: 'y' },
+    { w: 'zorro', e: '🦊', l: 'z' }, { w: 'ñu', e: '🐃', l: 'ñ' }, { w: 'ñoquis', e: '🥟', l: 'ñ' }, { w: 'jamón', e: '🍖', l: 'j' }, { w: 'yate', e: '🛥️', l: 'y' },
   ];
   // Palabras de una sílaba para "Palmadas" (contar sílabas).
   const MONO = [
@@ -131,12 +131,12 @@ const DATA = (() => {
     S('Mamá toma sopa.', '👩🍲'), S('Papá mira la luna.', '👨🌙'), S('El oso come uva.', '🐻🍇', 2),
     S('El mono mira la moto.', '🐒🛵'), S('El pato mira la ola.', '🦆🌊'), S('Mi mamá mira el mapa.', '👩🗺️'),
     S('El sapo mira la luna.', '🐸🌙'), S('La niña toma la pelota.', '👧⚽', 2), S('El oso toma la pelota.', '🐻⚽'),
-    S('La niña toma la lupa.', '👧🔍', 2), S('Papá toma la paleta.', '👨🍭'), S('El mono come la patata.', '🐒🥔'),
+    S('La niña toma la lupa.', '👧🔍', 2), S('Papá toma la paleta.', '👨🎨'), S('El mono come la patata.', '🐒🥔'),
     S('El gato come pan.', '🐱🍞', 2), S('La vaca mira el sol.', '🐄☀️', 2), S('La rana come un tomate.', '🐸🍅', 2),
     S('El conejo come la seta.', '🐰🍄', 2), S('La abeja mira la rosa.', '🐝🌹', 2), S('Papá toma café.', '👨☕', 2),
     S('La paloma mira el pino.', '🕊️🌲'), S('Mi papá come banana.', '👨🍌', 2), S('El gato mira el pato.', '🐱🦆', 2),
     S('El mono come coco.', '🐒🥥', 2), S('La jirafa come la hoja.', '🦒🍃', 2), S('El pavo mira la cometa.', '🦃🪁', 2),
-    S('El bebé toma leche.', '👶🥛', 3), S('La gallina mira el coche.', '🐓🚗', 3), S('El pollo come queso.', '🐔🧀', 3),
+    S('El bebé toma leche.', '👶🥛', 3), S('La gallina mira el coche.', '🐓🚗', 3), S('El pollo come queso.', '🐥🧀', 3),
   ];
   /* Mini-cuentos: 4 frases con escena y una pregunta de comprensión con tres dibujos. */
   const STORIES = [
@@ -160,17 +160,33 @@ const DATA = (() => {
       q: { t: '¿Qué come la jirafa?', options: ['🍃', '🌹', '🍇'], ok: '🍃' } },
   ];
 
-  /* Todas las palabras con su letra inicial (la h es muda: se excluye de este juego). */
+  /* Cómo suena una sílaba (o una letra seguida de vocal), para no enfrentar dos opciones que suenan
+     igual: BA/VA, LLA/YA, GE/JE, CE/ZE, HA/A. Quien solo oye no puede distinguirlas, y fallar ahí no es un error. */
+  const deaccent = s => s.replace(/[áéíóúü]/g, ch => 'aeiouu'['áéíóúü'.indexOf(ch)]);
+  function soundKey(s) {
+    return deaccent(String(s).toLowerCase())
+      .replace(/ch/g, 'C').replace(/ll/g, 'y').replace(/qu/g, 'k').replace(/c(?=[ei])/g, 'z').replace(/c/g, 'k')
+      .replace(/g(?=[ei])/g, 'j').replace(/v/g, 'b').replace(/h/g, '');
+  }
+  /* Letras que pueden sonar igual al principio de palabra: nunca se ofrecen juntas en "¿Con qué empieza?". */
+  const SAME_START = { b: ['v'], v: ['b'], g: ['j'], j: ['g'], c: ['z', 'qu', 's'], z: ['c', 's'], s: ['z', 'c'], y: ['ll'], ll: ['y'], qu: ['c'] };
+  /* Letras de una palabra tal y como se enseñan: qu, ch y ll cuentan como una. */
+  function graphemes(w) { return deaccent(w).match(/qu|ch|ll|[a-zñ]/g) || []; }
+
+  /* Todas las palabras con su letra inicial (la h es muda: se excluye de este juego).
+     Fuera las que no empiezan de verdad por su letra (piña es el ejemplo de la ñ, pero empieza por p)
+     y las que empiezan por ce/ci o ge/gi, que suenan como z y j. */
   function initialWords() {
     const fromWords = WORDS.map(x => ({ w: x.w, e: x.e, l: x.w[0] }));
     const fromLetters = Object.entries(LETTERS).map(([l, i]) => ({ w: i.word, e: i.emoji, l }));
-    const all = [...fromLetters, ...INITIAL_EXTRA, ...fromWords].filter(x => x.l.length === 1 && x.l !== 'h' && !/^(ch|ll|qu)/.test(x.w));
+    const all = [...fromLetters, ...INITIAL_EXTRA, ...fromWords].map(x => ({ ...x, l: deaccent(x.l) }))
+      .filter(x => x.l.length === 1 && x.l !== 'h' && deaccent(x.w[0]) === x.l && !/^(ch|ll|qu|c[eiéí]|g[eiéí])/.test(x.w));
     const seen = new Set();
-    return all.filter(x => { const k = x.w.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (seen.has(k)) return false; seen.add(k); return true; })
-      .map(x => ({ ...x, l: x.l.normalize('NFD').replace(/[\u0300-\u036f]/g, '') }));
+    return all.filter(x => { const k = deaccent(x.w); if (seen.has(k)) return false; seen.add(k); return true; });
   }
   function syllableCountWords() {
-    return [...MONO.map(x => ({ w: x.w, e: x.e, n: 1, s: [x.w] })), ...WORDS.map(x => ({ w: x.w, e: x.e, n: x.s.length, s: x.s }))];
+    const mono = new Set(MONO.map(x => x.w));
+    return [...MONO.map(x => ({ w: x.w, e: x.e, n: 1, s: [x.w] })), ...WORDS.filter(x => !mono.has(x.w)).map(x => ({ w: x.w, e: x.e, n: x.s.length, s: x.s }))];
   }
   const pick = (...ws) => ws.map(w => wordByText[w]);
 
@@ -260,7 +276,7 @@ const DATA = (() => {
   ];
 
   const PRAISES = ['¡Lo has conseguido!', '¡Bien hecho!', '¡Has escuchado muy bien!', '¡Lo has encontrado!', '¡Así se hace!', '¡Muy bien pensado!'];
-  const PRAISES_RETRY = ['Lo has vuelto a intentar y ha salido.', 'Has seguido probando y lo has conseguido.', 'Esta vez sí. Bien hecho.'];
+  const PRAISES_RETRY = ['¡Lo has vuelto a intentar y ha salido!', '¡Has seguido probando y lo has conseguido!', '¡Esta vez sí!'];
   const RETRY = ['Casi. Inténtalo otra vez.', 'Todavía no. Prueba de nuevo.', 'Escucha otra vez.'];
   /* Sugerencias fuera de pantalla para la familia (McTigue 2020: el efecto aparece con un adulto implicado). */
   const FAMILY_TIPS = {
@@ -275,5 +291,5 @@ const DATA = (() => {
     game: () => 'Jugad al "veo veo" con sonidos: "veo veo una cosa que empieza por sss".',
   };
 
-  return { VERSION, VOWELS, CONSONANTS, CONTINUOUS, LETTERS, WORDS, WORLDS, SENTENCES, STORIES, INVERSE, BLENDS_L, BLENDS_R, PRAISES, PRAISES_RETRY, RETRY, FAMILY_TIPS, syllablesFor, wordByText, initialWords, syllableCountWords };
+  return { CONSONANT_LESSONS, soundKey, deaccent, graphemes, SAME_START, VERSION, VOWELS, CONSONANTS, CONTINUOUS, LETTERS, WORDS, WORLDS, SENTENCES, STORIES, INVERSE, BLENDS_L, BLENDS_R, PRAISES, PRAISES_RETRY, RETRY, FAMILY_TIPS, syllablesFor, wordByText, initialWords, syllableCountWords };
 })();

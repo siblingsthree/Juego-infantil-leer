@@ -26,3 +26,5 @@ const ICONS = (() => {
   return { get: n => `<span class="ico">${I[n] || ''}</span>`, raw: n => I[n] || '' };
 })();
 const ico = n => ICONS.get(n);
+/* Dibujos de Lía. La versión de un solo archivo los sustituye por datos incrustados. */
+const IMG = Object.assign({ lia: 'img/lia.webp', feliz: 'img/lia-feliz.webp', duerme: 'img/lia-duerme.webp' }, typeof IMG_DATOS !== 'undefined' ? IMG_DATOS : {});

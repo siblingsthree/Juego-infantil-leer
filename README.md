@@ -1,6 +1,6 @@
 # Bosque de Letras
 
-Juego web para que una niña de 5 años aprenda a **leer y escribir en español**: vocales, consonantes, sílabas directas (ma, me, mi…) y palabras. Todo con **voz** (la del propio navegador) y **escritura con el dedo** corregida automáticamente.
+Juego web para que una niña de 5 años aprenda a **leer y escribir en español**: vocales, consonantes, sílabas directas (ma, me, mi…) y palabras. Todo con **voz grabada** (Lía, la lechuza; hecha con ElevenLabs) y **escritura con el dedo** corregida automáticamente.
 
 No necesita instalación ni servidor: es HTML, CSS y JavaScript sin dependencias. Funciona en tablet, móvil y ordenador, y se puede instalar como app (PWA) y usar sin conexión.
 
@@ -8,7 +8,7 @@ No necesita instalación ni servidor: es HTML, CSS y JavaScript sin dependencias
 
 - Abre `index.html` con un servidor local (`python3 -m http.server`, luego `http://localhost:8000`) o publícalo en GitHub Pages (ver abajo).
 - O abre directamente `dist/bosque-de-letras.html`, que lleva todo en un solo archivo. Se genera con `python3 tools/build-single.py`.
-- Recomendado: Chrome, Edge o Safari en iPad. Son los que traen voces en español de calidad.
+- Recomendado: Chrome, Edge o Safari en iPad. Son los que reconocen la voz de la niña en "Dilo tú".
 
 ## Diseño pedagógico
 
@@ -18,7 +18,7 @@ Sigue el **método silábico** habitual en Infantil: sonidos de las letras, lueg
 |---|---|---|
 | 🌈 Las vocales | A, E, I, O, U | 5 |
 | 🧱 Las letras | consonantes en orden de dificultad: m, p, s, l, t, n, d, f, r, b, c (ca/co/cu y ce/ci aparte), g (ga/go/gu y ge/gi aparte), v, z, ñ, j, y, h (muda), y las letras dobles qu, ch, ll | 23 |
-| 🧩 Las sílabas | mezclas de sílabas de varias letras | 9 |
+| 🧩 Las sílabas | mezclas de sílabas de varias letras | 10 |
 | 📖 Las palabras | palabras con dibujo, armadas por sílabas; de 2 a 4 sílabas; "Letras dobles" al final | 8 |
 | 🔤 Sílabas 2 | sílabas inversas (al, es, un), palabras cerradas (sol, pan, limón) y trabadas (pla, bra, tre) | 7 |
 | 📚 Las frases | frases decodificables con escena, ordenar frases, leer en voz alta y seis mini-cuentos con pregunta de comprensión | 9 |
@@ -78,7 +78,19 @@ Detalles que importan a esta edad (4 a 7 años, muchos aún no leen):
 
 ## Sonido de las letras
 
-La voz sintetizada no sabe pronunciar un fonema aislado (/m/ sin vocal), así que el juego presenta cada consonante por su sonido en contexto ("suena como en mono: mo, ma, me...") y deja el nombre ("se llama eme") como dato secundario. Si grabas tus propios audios en `audio/sonidos/<letra>.mp3` (por ejemplo `m.mp3` con "mmm"), el juego los usa automáticamente al tocar la letra grande. Es la mejora de más valor pedagógico pendiente.
+La voz generada no sabe pronunciar un fonema aislado (/m/ sin vocal), así que el juego presenta cada consonante por su sonido en contexto ("suena como en mono: mo, ma, me...") y deja el nombre ("se llama eme") como dato secundario. Si grabas tus propios audios en `audio/sonidos/<letra>.mp3` (por ejemplo `m.mp3` con "mmm"), el juego los usa automáticamente al tocar la letra grande. Es la mejora de más valor pedagógico pendiente.
+
+## La voz de Lía
+
+La voz son 534 clips cortos en `audio/voz/`. Cada frase se compone juntando trozos por los signos de puntuación: "Toca la sílaba: ma." son dos clips. `js/voces.js` es el índice (texto → archivo). Si a una frase le falta un solo trozo, la dice entera la voz del dispositivo. En ajustes se puede elegir siempre la voz del dispositivo.
+
+Para cambiar o añadir textos:
+
+1. `node tools/catalogo-voz.js` recorre el juego y escribe en `tools/voz.json` todos los textos que hacen falta.
+2. Graba los nuevos en tandas de unas 7 frases, con un segundo de silencio entre ellas.
+3. `python3 tools/cortar-voz.py CARPETA` corta las tandas, iguala el volumen y escribe `audio/voz/` y `js/voces.js`. La carpeta debe tener las grabaciones de todo el catálogo.
+4. `node tools/prueba-robot.js` juega todas las lecciones y avisa de errores y de frases sin grabar.
+5. Si se regraba un clip que ya existía, sube el número de `VOZ` en `sw.js`: los dispositivos guardan los clips.
 
 ## Animación del trazo y fichas en papel
 
@@ -100,7 +112,7 @@ La exigencia se elige en ajustes: relajada (por defecto, 4 y 5 años), normal o 
 El engranaje de arriba a la derecha pide una suma sencilla (puerta parental). Dentro:
 
 - Tipo de letra: mayúsculas, minúsculas o ambas.
-- Voz y velocidad (las voces las aporta el dispositivo).
+- Voz (la de Lía o la del dispositivo) y velocidad.
 - Doble toque con voz (activado por defecto), modo libre y efectos de sonido.
 - Reiniciar progreso.
 
@@ -120,10 +132,12 @@ El número de versión (`VERSION` en `js/data.js`) se muestra en pequeño abajo 
 
 ```
 index.html            pantalla única; todo lo demás se dibuja con JS
-css/style.css         estilos, tema claro y oscuro
+css/style.css         estilos (un único tema claro)
+css/fuentes.css       letras incluidas en fonts/: Andika, Baloo 2 y Nunito
 js/data.js            letras, sílabas, palabras, mundos y lecciones
 js/store.js           ajustes y progreso (localStorage)
-js/audio.js           voz (Web Speech API) y efectos (WebAudio)
+js/audio.js           voz grabada, voz del dispositivo de reserva y efectos (WebAudio)
+js/voces.js           índice de los clips de audio/voz (generado)
 js/tracing.js         lienzo de trazado y corrección
 js/confetti.js        celebración
 js/twotap.js          doble toque con voz en los botones de acción
@@ -131,15 +145,17 @@ js/activities.js      las actividades y la secuencia de cada lección
 js/app.js             navegación, lección, resumen, álbum y ajustes
 js/strokes.js         orden y dirección de trazo de cada letra
 fichas.html           fichas imprimibles A4 con pauta
-sw.js, manifest.webmanifest, icon.svg   instalación como app y uso sin conexión
+img/                  Lía, el bosque y los iconos
+sw.js, manifest.webmanifest   instalación como app y uso sin conexión
 tools/build-single.py genera dist/bosque-de-letras.html (un solo archivo)
+tools/catalogo-voz.js, cortar-voz.py   preparar la voz grabada
+tools/prueba-robot.js juega todas las lecciones solo y busca fallos
 ```
 
 ## Limitaciones conocidas y siguientes pasos
 
 - El reconocimiento de voz no funciona sin conexión en Chrome y Edge, ni en Firefox.
-- La voz depende del dispositivo. Sin voz en español el juego funciona, pero en silencio. Un siguiente paso natural es grabar audios propios (o generarlos con un servicio de voz) y guardarlos en `audio/`.
-- La síntesis de voz dice el **nombre** de la consonante ("eme"), no su sonido aislado. Por eso el juego apoya siempre en las sílabas, que sí suenan bien.
+- La voz dice el **nombre** de la consonante ("eme"), no su sonido aislado. Por eso el juego apoya siempre en las sílabas, que sí suenan bien.
 - El trazo se corrige por forma, no por orden de los trazos. Añadir flechas de dirección por letra sería la siguiente mejora de escritura.
 - Para añadir palabras: una línea en `js/data.js` con sílabas, emoji y nivel, y añadirla a una lección.
 

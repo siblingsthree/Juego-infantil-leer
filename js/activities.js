@@ -16,12 +16,35 @@ function fmtLetter(l) {
   if (m === 'lower') return l;
   return l.toUpperCase() + ' ' + l;
 }
-function letterName(l) { return DATA.LETTERS[l].name; }
+// La q, la k, la w y la x sueltas no tienen lección propia, pero salen en los dictados (queso).
+const LOOSE_NAMES = { q: 'cu', k: 'ka', w: 'uve doble', x: 'equis' };
+function letterName(l) { return DATA.LETTERS[l] ? DATA.LETTERS[l].name : (LOOSE_NAMES[l] || l); }
+/* Elige n opciones que no suenen como la correcta ni entre sí. */
+function pickDistractors(target, pool, n) {
+  const used = new Set([DATA.soundKey(target)]);
+  const out = [];
+  for (const x of U.shuffle([...new Set(pool)])) {
+    const k = DATA.soundKey(x);
+    if (used.has(k)) continue;
+    used.add(k); out.push(x);
+    if (out.length === n) break;
+  }
+  return out;
+}
+/* Dibujos de una escena, uno a uno (un emoji puede ocupar varias unidades de texto). */
+function emojiList(s) {
+  return typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(s)].map(x => x.segment) : [...s];
+}
+/* Ficha a marcar cuando hay dos iguales a la vista (EL y el, LA y la, MA y MÁ): vale cualquiera de las dos. */
+function takeTile(root, tapped, isExact) {
+  if (isExact(tapped)) return tapped;
+  return [...root.querySelectorAll('.tile')].find(t => !t.disabled && isExact(t)) || tapped;
+}
 function isVowel(l) { return DATA.VOWELS.includes(l); }
 
 function promptHTML(text, speakId = 'sp') {
   return `<div class="prompt">
-    <button class="speak-btn" id="${speakId}" aria-label="Escuchar otra vez">${ICONS.raw('speaker')}</button>
+    <button class="speak-btn" id="${speakId}" aria-label="Escuchar otra vez"><img src="${IMG.lia}" alt=""><span class="badge">${ICONS.raw('speaker')}</span></button>
     <p class="prompt-text">${text}</p>
   </div>`;
 }
@@ -45,12 +68,14 @@ A.intro = (letter, opts = {}) => async (root, api) => {
     <div class="actions"><button class="btn go big" id="next" data-say="Siguiente">Siguiente${ico('next')}</button></div>`;
   // Primero el sonido en contexto (sílabas y palabra), después el nombre, que es el dato secundario.
   const speech = info.silent
-    ? `Esta es la hache. Es muda: no suena. ${info.word} empieza por hache, pero oímos: ${info.word}. ${syls.join(', ')}.`
+    ? `Esta es la hache. Es muda: no suena. Escucha: ${info.word}. ${syls.join(', ')}.`
     : vowel
-      ? `Esta letra suena ${info.name}. ${info.name}, como en ${info.word}. Se llama ${info.name}.`
-      : `Esta letra suena como en ${info.word}: ${syls[0]}. Con ella decimos: ${syls.join(', ')}. Se llama ${shown}.`;
+      ? `Esta letra suena: ${info.name}. Como en: ${info.word}.`
+      : opts.syllables
+        ? `Con estas vocales, esta letra suena así: ${syls.join(', ')}. Como en: ${info.word}.`
+        : `Esta letra suena como en: ${info.word}. Con ella decimos: ${syls.join(', ')}. Se llama: ${shown}.`;
   root.querySelector('#sp').onclick = () => api.say(speech);
-  root.querySelector('#bl').onclick = () => { api.sfx('tap'); Voice.sound(letter, info.name); };
+  root.querySelector('#bl').onclick = () => { api.sfx('tap'); api.say(letterName(letter)); };
   root.querySelector('#ex').onclick = () => { api.sfx('tap'); api.say(info.word); };
   root.querySelectorAll('.tile').forEach(t => t.onclick = () => { api.sfx('tap'); api.say(t.dataset.s); });
   api.say(speech);
@@ -66,9 +91,9 @@ function pickActivity({ kind, targets, pool, rounds }) {
     for (let r = 0; r < rounds; r++) {
       if (!api.alive()) return { hits, total: rounds };
       const target = order[r % order.length];
-      const distractors = U.shuffle(pool.filter(x => x !== target)).slice(0, 2);
+      const distractors = kind === 'letter' ? U.shuffle([...new Set(pool)].filter(x => x !== target)).slice(0, 2) : pickDistractors(target, pool, 2);
       const options = U.shuffle([target, ...distractors]);
-      const spoken = kind === 'letter' ? `Toca la letra ${letterName(target)}.` : `Toca la sílaba: ${target}.`;
+      const spoken = kind === 'letter' ? `Toca la letra: ${letterName(target)}.` : `Toca la sílaba: ${target}.`;
       const label = kind === 'letter' ? `Toca la letra <b>${U.esc(letterName(target))}</b>` : 'Toca la sílaba que oyes';
       root.innerHTML = `
         ${promptHTML(label)}
@@ -92,10 +117,10 @@ function pickActivity({ kind, targets, pool, rounds }) {
             first = false; wrong++; api.sfx('no'); api.miss(target);
             card.classList.add('wrong', 'dim'); setTimeout(() => card.classList.remove('wrong'), 700);
             const msg = kind === 'letter'
-              ? `Esa es la ${letterName(v)}. Escucha: ${letterName(target)}. Busca la ${letterName(target)}.`
-              : `Esa es ${v}. Escucha: ${target}. Busca ${target}.`;
-            api.say(msg);
+              ? `Esa es la: ${letterName(v)}. Busca la: ${letterName(target)}.`
+              : `Esa es: ${v}. Escucha: ${target}.`;
             if (wrong >= 2) { cards.find(c => c.dataset.v === target).classList.add('hint'); api.say(`Es esta: ${kind === 'letter' ? letterName(target) : target}. Tócala.`); }
+            else api.say(msg);
           }
         });
       });
@@ -111,13 +136,17 @@ A.pickSyllable = (targets, pool, rounds) => pickActivity({ kind: 'syllable', tar
 /* 3. Forma la sílaba: consonante + vocal. */
 A.buildSyllable = (consonants, rounds, only = null) => async (root, api) => {
   let hits = 0;
-  const extra = DATA.CONSONANTS.filter(c => !consonants.includes(c) && c.length === 1);
+  // Relleno: primero letras ya trabajadas; si faltan, las primeras del orden.
+  const known = Progress.knownConsonants().filter(x => x.length === 1);
+  const extra = [...U.shuffle(known), ...DATA.CONSONANTS.slice(0, 7)].filter(x => !consonants.includes(x));
+  let last = null;
   for (let r = 0; r < rounds; r++) {
     if (!api.alive()) return { hits, total: rounds };
-    const c = U.pick(consonants);
-    const v = only ? U.pick(only).slice(c.length) : U.pick(DATA.LETTERS[c].vowels || DATA.VOWELS);
-    const target = c + v;
-    const consRow = U.shuffle([...new Set([c, ...U.shuffle(consonants).slice(0, 2), ...extra])].slice(0, 3));
+    let c, v;
+    do { c = U.pick(consonants); v = only ? U.pick(only).slice(c.length) : U.pick(DATA.LETTERS[c].vowels || DATA.VOWELS); } while (c + v === last);
+    const target = last = c + v;
+    // Ninguna otra consonante de la fila puede formar una sílaba que suene igual (B y V, Y y LL).
+    const consRow = U.shuffle([c, ...[...new Set([...U.shuffle(consonants), ...extra])].filter(x => x !== c && DATA.soundKey(x + v) !== DATA.soundKey(target)).slice(0, 2)]);
     const spoken = `Forma la sílaba: ${target}.`;
     root.innerHTML = `
       ${promptHTML('Forma la sílaba que oyes')}
@@ -128,14 +157,14 @@ A.buildSyllable = (consonants, rounds, only = null) => async (root, api) => {
     root.querySelector('#sp').onclick = () => api.say(spoken);
     api.say(spoken);
     const slots = [...root.querySelectorAll('.slot')];
-    let sel = [null, null], first = true, done = false;
+    let sel = [null, null], first = true, done = false, busy = false;
     const ok = await new Promise(resolve => {
       const check = async () => {
         if (sel[0] == null || sel[1] == null) return;
         const made = sel[0] + sel[1];
         if (made === target) {
           done = true; slots.forEach(s => s.classList.add('correct')); api.sfx('ok');
-          await api.praise(`${target}. Has juntado la ${letterName(sel[0])} y la ${sel[1]}.`);
+          await api.praise(`${letterName(sel[0])}, ${sel[1]}: ${target}. ${U.pick(DATA.PRAISES)}`);
           resolve(first);
         } else {
           // Solo se marca lo que está mal: si la vocal es correcta, se queda puesta.
@@ -143,22 +172,25 @@ A.buildSyllable = (consonants, rounds, only = null) => async (root, api) => {
           const okC = sel[0] === c, okV = sel[1] === v;
           slots[0].classList.add(okC ? 'keep' : 'wrong');
           slots[1].classList.add(okV ? 'keep' : 'wrong');
-          api.say(okV ? `La ${v} está bien. Escucha: ${target}. ¿Qué letra va delante?`
-            : okC ? `La ${letterName(c)} está bien. Escucha: ${target}. ¿Qué vocal va detrás?`
-            : `Eso dice ${made}. Escucha otra vez: ${target}.`);
+          api.say(okV ? `La vocal está bien. Escucha: ${target}. ¿Qué letra va delante?`
+            : okC ? `La primera letra está bien. Escucha: ${target}. ¿Qué vocal va detrás?`
+            : `Eso dice: ${made}. Escucha otra vez: ${target}.`);
+          busy = true;
           await U.wait(900);
+          busy = false;
           if (!okC) { sel[0] = null; slots[0].textContent = ''; }
           if (!okV) { sel[1] = null; slots[1].textContent = ''; }
           slots.forEach(s => s.classList.remove('wrong'));
         }
       };
       root.querySelectorAll('.tile').forEach(t => t.onclick = () => {
-        if (done) return;
+        if (done || busy) return;
         api.sfx('tap');
         const i = t.classList.contains('cons') ? 0 : 1;
         sel[i] = t.dataset.v;
+        slots[i].classList.remove('keep');
         slots[i].textContent = fmtText(t.dataset.v);
-        api.say(t.dataset.v === 'h' ? 'hache' : t.dataset.v);
+        if (sel[0] == null || sel[1] == null) api.say(letterName(t.dataset.v));
         check();
       });
     });
@@ -170,8 +202,9 @@ A.buildSyllable = (consonants, rounds, only = null) => async (root, api) => {
 
 /* 4. Arma la palabra con sílabas. */
 A.buildWord = (word, lessonWords) => async (root, api) => {
-  const others = lessonWords.flatMap(w => w.s).filter(s => !word.s.includes(s));
-  const tiles = U.shuffle([...word.s, ...U.shuffle([...new Set(others)]).slice(0, 2)]);
+  const mine = word.s.map(DATA.soundKey);
+  const others = lessonWords.flatMap(w => w.s).filter(s => !mine.includes(DATA.soundKey(s)));
+  const tiles = U.shuffle([...word.s, ...pickDistractors(word.s[0], others, 2)]);
   const spoken = `Escucha: ${word.w}. Arma la palabra.`;
   root.innerHTML = `
     ${promptHTML('Arma la palabra que oyes')}
@@ -184,9 +217,11 @@ A.buildWord = (word, lessonWords) => async (root, api) => {
   const slots = [...root.querySelectorAll('.slot')];
   let pos = 0, first = true, done = false;
   const ok = await new Promise(resolve => {
-    root.querySelectorAll('.tile').forEach(t => t.onclick = async () => {
+    root.querySelectorAll('.tile').forEach(el => el.onclick = async () => {
+      let t = el;
       if (done || t.disabled) return;
-      if (t.dataset.v === word.s[pos]) {
+      if (DATA.deaccent(t.dataset.v) === DATA.deaccent(word.s[pos])) {
+        t = takeTile(root, t, x => x.dataset.v === word.s[pos]);
         api.sfx('pop');
         t.disabled = true; t.classList.add('used');
         slots[pos].textContent = fmtText(t.dataset.v); slots[pos].classList.add('filled');
@@ -201,7 +236,7 @@ A.buildWord = (word, lessonWords) => async (root, api) => {
       } else {
         first = false; api.sfx('no');
         t.classList.add('wrong'); setTimeout(() => t.classList.remove('wrong'), 700);
-        api.say(`${word.w}. ${word.s.join(', ')}.`);
+        api.say(`Escucha: ${word.w}. ${word.s.join(', ')}.`);
       }
     });
   });
@@ -234,7 +269,7 @@ A.readWord = (word, lessonWords) => async (root, api) => {
       } else {
         first = false; api.sfx('no');
         card.classList.add('wrong'); setTimeout(() => card.classList.remove('wrong'), 700);
-        api.say(`Eso es ${card.dataset.v}. Lee otra vez: ${word.s.join(', ')}.`);
+        api.say(`Eso es: ${card.dataset.v}. Lee otra vez: ${word.s.join(', ')}.`);
       }
     });
   });
@@ -244,7 +279,8 @@ A.readWord = (word, lessonWords) => async (root, api) => {
 /* 6. Traza (con guía) o escribe (sin guía) una letra, sílaba o palabra. */
 A.trace = (text, { guide = true, spoken = null } = {}) => async (root, api) => {
   const speakText = spoken || text;
-  const spokenMsg = guide ? `Sigue la letra con el dedo: ${speakText}.` : `Ahora escribe tú, sin ayuda: ${speakText}.`;
+  const single = text.length === 1;
+  const spokenMsg = guide ? `${single ? 'Sigue la letra con el dedo' : 'Sigue las letras con el dedo'}: ${speakText}.` : `Ahora escribe tú, sin ayuda: ${speakText}.`;
   root.innerHTML = `
     ${promptHTML(guide ? `Sigue los puntos: <b class="font-letters">${U.esc(fmtText(text))}</b>` : `Escribe tú: <b>${U.esc(speakText)}</b>`)}
     <div class="trace-wrap"><canvas id="tc" aria-label="Zona para escribir"></canvas></div>
@@ -255,7 +291,7 @@ A.trace = (text, { guide = true, spoken = null } = {}) => async (root, api) => {
       <button class="btn go big" id="done" disabled data-say="Listo: comprobar">${ico('check')}Listo</button>
     </div>`;
   root.querySelector('#sp').onclick = () => api.say(spokenMsg);
-  api.say(spokenMsg);
+  const spokenDone = api.say(spokenMsg);
   const doneBtn = root.querySelector('#done');
   const tracer = new Tracer(root.querySelector('#tc'), { text: fmtText(text), guide, onInk: () => { doneBtn.disabled = false; } });
   root.querySelector('#clear').onclick = () => { api.sfx('tap'); tracer.clear(); doneBtn.disabled = true; };
@@ -264,7 +300,8 @@ A.trace = (text, { guide = true, spoken = null } = {}) => async (root, api) => {
     demoBtn.onclick = async () => { api.sfx('tap'); api.say('Mira cómo se hace. Empieza en el punto verde.'); await tracer.playDemo(); };
     // Con guía, la animación se muestra sola la primera vez (modelo en movimiento: Wright y Wright 1980).
     // Sin bloquear: si la niña toca "Listo" durante la animación, se atiende igual.
-    if (guide) U.wait(900).then(() => { if (api.alive() && root.isConnected) { api.say(`Mira cómo se hace la ${speakText}. Empieza en el punto verde.`); tracer.playDemo(); } });
+    // Espera a que termine la instrucción, y no se cruza si la niña ya ha empezado a pintar.
+    if (guide) spokenDone.then(() => { if (api.alive() && root.isConnected && !tracer.strokes.length) { api.say('Mira cómo se hace. Empieza en el punto verde.'); tracer.playDemo(); } });
   }
   let startHinted = false;
   const hintBtn = root.querySelector('#hint');
@@ -280,7 +317,7 @@ A.trace = (text, { guide = true, spoken = null } = {}) => async (root, api) => {
       const res = tracer.evaluate();
       if (res.ok) {
         api.sfx('ok');
-        await api.praise(attempts ? U.pick(DATA.PRAISES_RETRY) : `Has seguido la forma de la ${speakText}.`);
+        await api.praise(attempts ? U.pick(DATA.PRAISES_RETRY) : `¡Qué bien escrito! ${speakText}.`);
         return { hits: attempts === 0 ? 1 : 0, total: 1 };
       }
       if (!res.ok && !startHinted && !tracer.startedAtStart()) {
@@ -325,7 +362,7 @@ function buildSteps(lesson) {
     return [
       { name: 'Conoce', run: A.intro(v) },
       { name: 'Escucha y toca', run: A.pickLetter(v, DATA.VOWELS, 3) },
-      { name: '¿Con qué empieza?', run: A.initialSound(DATA.VOWELS, 2) },
+      { name: '¿Con qué empieza?', run: A.initialSound(DATA.VOWELS, 2, v) },
       ...cases.map(c => ({ name: 'Traza', run: traceLetter(v, c, true) })),
       { name: 'Escribe', run: traceLetter(v, cases[0], false) },
     ];
@@ -339,7 +376,7 @@ function buildSteps(lesson) {
     return [
       { name: 'Conoce', run: A.intro(c, lesson) },
       { name: 'Escucha y toca', run: A.pickLetter(c, pool, 3) },
-      ...(c.length === 1 && c !== 'h' && !lesson.syllables ? [{ name: '¿Con qué empieza?', run: A.initialSound([c, ...known.filter(k => k.length === 1 && k !== 'h').slice(-2), ...DATA.VOWELS.slice(0, 2)], 2) }] : []),
+      ...(c.length === 1 && c !== 'h' && !lesson.syllables ? [{ name: '¿Con qué empieza?', run: A.initialSound([c, ...known.filter(k => k.length === 1 && k !== 'h').slice(-2), ...DATA.VOWELS.slice(0, 2)], 2, c) }] : []),
       ...cases.map(k => ({ name: 'Traza', run: traceLetter(c, k, true) })),
       { name: 'Sílabas', run: A.pickSyllable(syls, [...syls, ...known.slice(-1).flatMap(DATA.syllablesFor)], 3) },
       { name: 'Forma', run: A.buildSyllable([c], 3, lesson.syllables) },
@@ -477,7 +514,7 @@ function speakActivity({ kind, target, display, promptText, promptSpoken, modelS
           }
           attempts++; first = false; api.sfx('no');
           mic.classList.add('wrong'); setTimeout(() => mic.classList.remove('wrong'), 700);
-          api.say(`He oído ${res.alternatives[0]}. Vamos a decirlo juntos: ${modelSpoken}. Ahora tú.`);
+          api.say(`Casi. Vamos a decirlo juntos: ${modelSpoken}. Ahora tú.`);
         } else if (res.status === 'denied' || res.status === 'nomic' || res.status === 'network' || res.status === 'error') {
           heard.textContent = 'El micrófono no funciona aquí. ' + Listen.platformHint(res.status) + ' Mientras tanto, dilo en voz alta y toca "Ya lo dije".';
           api.say('No puedo usar el micrófono. Dilo en voz alta y toca: ya lo dije.');
@@ -508,7 +545,7 @@ A.saySyllable = (c, v) => {
         <button class="eq-result" data-say="${U.esc(syl)}" aria-label="Oír ${U.esc(syl)}">?</button>
       </div>`,
     promptText: `¿La <b>${U.esc(letterName(c))}</b> con la <b>${U.esc(v)}</b>? Dilo en voz alta`,
-    promptSpoken: `¿La ${letterName(c)} con la ${v}? ¿Qué dice? Toca el micrófono y dilo en voz alta.`,
+    promptSpoken: `${letterName(c)}, ${v}. ¿Qué dice? Toca el micrófono y dilo en voz alta.`,
     modelSpoken: syl,
   });
 };
@@ -527,16 +564,20 @@ A.sayWord = word => speakActivity({
 /* ====================== Juegos de conciencia fonológica y lectura ====================== */
 
 /* 8. ¿Con qué empieza? Se oye la palabra y se ve el dibujo (no se lee); se elige la letra inicial. */
-A.initialSound = (letters, rounds) => async (root, api) => {
+A.initialSound = (letters, rounds, focus = null) => async (root, api) => {
   let hits = 0;
   const bank = DATA.initialWords().filter(x => letters.includes(x.l));
   const used = new Set();
   for (let r = 0; r < rounds; r++) {
     if (!api.alive()) return { hits, total: rounds };
-    const candidates = bank.filter(x => !used.has(x.w));
+    // La primera ronda pregunta siempre por la letra de la lección (la primera de la lista en consonantes).
+    const fresh = bank.filter(x => !used.has(x.w));
+    const own = r === 0 && focus ? fresh.filter(x => x.l === focus) : [];
+    const candidates = own.length ? own : fresh;
     const item = U.pick(candidates.length ? candidates : bank);
     used.add(item.w);
-    const distractors = U.shuffle(letters.filter(l => l !== item.l)).slice(0, 2);
+    const clash = DATA.SAME_START[item.l] || [];
+    const distractors = U.shuffle([...new Set([...letters, ...(letters.length < 4 ? DATA.VOWELS : [])])].filter(l => l !== item.l && !clash.includes(l))).slice(0, 2);
     const options = U.shuffle([item.l, ...distractors]);
     const spoken = `Escucha: ${item.w}. ¿Con qué letra empieza?`;
     root.innerHTML = `
@@ -554,12 +595,12 @@ A.initialSound = (letters, rounds) => async (root, api) => {
         if (done) return;
         if (card.dataset.v === item.l) {
           done = true; card.classList.add('correct'); api.sfx('ok');
-          await api.praise(`${item.w} empieza por ${letterName(item.l)}. ${U.pick(DATA.PRAISES)}`);
+          await api.praise(`${item.w}. Empieza por: ${letterName(item.l)}. ${U.pick(DATA.PRAISES)}`);
           resolve(first);
         } else {
           first = false; wrong++; api.sfx('no');
           card.classList.add('wrong'); setTimeout(() => card.classList.remove('wrong'), 700);
-          api.say(`${letterName(card.dataset.v)}, no. Escucha el principio: ${item.w}.`);
+          api.say(`Esa es la: ${letterName(card.dataset.v)}. Escucha el principio: ${item.w}.`);
           if (wrong >= 2) cards.find(c => c.dataset.v === item.l).classList.add('hint');
         }
       });
@@ -581,7 +622,7 @@ A.clapSyllables = (rounds) => async (root, api) => {
     const pool = bank.filter(x => x.n === wantN && !used.has(x.w));
     const item = U.pick(pool.length ? pool : bank);
     used.add(item.w);
-    const spoken = `¿Cuántas palmadas tiene... ${item.w}?`;
+    const spoken = `¿Cuántas palmadas tiene? ${item.w}.`;
     root.innerHTML = `
       ${promptHTML('¿Cuántas palmadas tiene?')}
       <div class="round-count">${r + 1} / ${rounds}</div>
@@ -601,7 +642,7 @@ A.clapSyllables = (rounds) => async (root, api) => {
         if (n === item.n) {
           done = true; b.classList.add('correct'); api.sfx('ok');
           reveal.innerHTML = item.s.map(x => `<span class="syl-chip">${U.esc(fmtText(x))}</span>`).join('');
-          await api.praise(`${item.s.join(', ')}. ${item.n === 1 ? 'Una palmada' : item.n + ' palmadas'}. ${U.pick(DATA.PRAISES)}`);
+          await api.praise(`${item.s.join(', ')}. ${['', 'Una palmada', 'Dos palmadas', 'Tres palmadas', 'Cuatro palmadas'][item.n]}. ${U.pick(DATA.PRAISES)}`);
           resolve(first);
         } else {
           first = false; api.sfx('no');
@@ -662,7 +703,7 @@ A.huntLetters = (target, pool, rounds) => async (root, api) => {
     const count = 3 + (r % 2);
     const others = pool.filter(l => l !== target);
     const grid = U.shuffle([...Array(count).fill(target), ...Array.from({ length: 12 - count }, () => U.pick(others))]);
-    const spoken = `Busca todas las letras ${letterName(target)}. Hay ${count}.`;
+    const spoken = `Busca todas las letras: ${letterName(target)}. ${count === 3 ? 'Hay tres' : 'Hay cuatro'}.`;
     root.innerHTML = `
       ${promptHTML(`Caza todas las <b>${U.esc(letterName(target))}</b>`)}
       <div class="round-count" id="left">Quedan ${count}</div>
@@ -682,7 +723,7 @@ A.huntLetters = (target, pool, rounds) => async (root, api) => {
         } else {
           wrong++; api.sfx('no');
           c.classList.add('wrong'); setTimeout(() => c.classList.remove('wrong'), 600);
-          api.say(`Esa es la ${letterName(c.dataset.v)}. Busca la ${letterName(target)}.`);
+          api.say(`Esa es la: ${letterName(c.dataset.v)}. Busca la: ${letterName(target)}.`);
         }
       });
     });
@@ -696,8 +737,7 @@ A.huntLetters = (target, pool, rounds) => async (root, api) => {
 A.missingSyllable = (word, lessonWords) => async (root, api) => {
   const idx = Math.floor(Math.random() * word.s.length);
   const missing = word.s[idx];
-  const others = [...new Set(lessonWords.flatMap(w => w.s).filter(s => s !== missing))];
-  const options = U.shuffle([missing, ...U.shuffle(others).slice(0, 2)]);
+  const options = U.shuffle([missing, ...pickDistractors(missing, lessonWords.flatMap(w => w.s), 2)]);
   const spoken = `Escucha: ${word.w}. Falta una sílaba. ¿Cuál es?`;
   root.innerHTML = `
     ${promptHTML('¿Qué sílaba falta?')}
@@ -719,8 +759,7 @@ A.missingSyllable = (word, lessonWords) => async (root, api) => {
       } else {
         first = false; api.sfx('no');
         t.classList.add('wrong'); setTimeout(() => t.classList.remove('wrong'), 700);
-        const tryWord = word.s.map((s, i) => i === idx ? t.dataset.v : s).join('');
-        api.say(`Eso diría ${tryWord}. Escucha: ${word.s.join(', ')}.`);
+        api.say(`Esa es: ${t.dataset.v}. Escucha: ${word.s.join(', ')}.`);
       }
     });
   });
@@ -729,9 +768,9 @@ A.missingSyllable = (word, lessonWords) => async (root, api) => {
 
 /* 13. ¿Cuál es? Se ve el dibujo y se elige la palabra escrita entre tres (lectura). */
 A.pickWord = (word, lessonWords) => async (root, api) => {
-  const others = U.shuffle(lessonWords.filter(w => w.w !== word.w)).slice(0, 2);
+  const others = U.shuffle(lessonWords.filter(w => w.w !== word.w && w.e !== word.e)).slice(0, 2);
   const options = U.shuffle([word, ...others]);
-  const spoken = `¿Dónde pone... ${word.w}?`;
+  const spoken = `¿Dónde pone? ${word.w}.`;
   root.innerHTML = `
     ${promptHTML('¿Dónde pone la palabra?')}
     <button class="word-target" id="pic" aria-label="${U.esc(word.w)}"><span class="emoji">${word.e}</span></button>
@@ -751,7 +790,7 @@ A.pickWord = (word, lessonWords) => async (root, api) => {
         first = false; api.sfx('no');
         card.classList.add('wrong'); setTimeout(() => card.classList.remove('wrong'), 700);
         const o = DATA.wordByText[card.dataset.v];
-        api.say(`Ahí pone ${o.w}: ${o.s.join(', ')}. Busca ${word.w}: ${word.s.join(', ')}.`);
+        api.say(`Ahí pone: ${o.w}. Busca: ${word.w}. ${word.s.join(', ')}.`);
       }
     });
   });
@@ -760,10 +799,11 @@ A.pickWord = (word, lessonWords) => async (root, api) => {
 
 /* 14. Dictado: se oye la palabra y se escribe letra a letra con fichas. */
 A.dictation = (word) => async (root, api) => {
-  const letters = [...word.w.normalize('NFD').replace(/[̀-ͯ]/g, '')];
+  const shown = [...word.w];              // con tilde: así queda escrita al colocarla
+  const letters = [...DATA.deaccent(word.w)]; // las fichas van sin tilde; la ñ sigue siendo ñ
   const extra = U.shuffle(['a', 'e', 'i', 'o', 'u', 'm', 'p', 's', 'l', 't', 'n', 'd'].filter(l => !letters.includes(l))).slice(0, 2);
   const tiles = U.shuffle([...letters, ...extra]);
-  const spoken = `Dictado: ${word.w}. ${word.s.join(', ')}. Escríbela con las letras.`;
+  const spoken = `Escucha: ${word.w}. ${word.s.join(', ')}. Escríbela con las letras.`;
   root.innerHTML = `
     ${promptHTML('Escribe la palabra que oyes')}
     <button class="word-target" id="pic" aria-label="${U.esc(word.w)}"><span class="emoji">${word.e}</span></button>
@@ -779,7 +819,7 @@ A.dictation = (word) => async (root, api) => {
       if (done || t.disabled) return;
       if (t.dataset.v === letters[pos]) {
         api.sfx('pop'); t.disabled = true; t.classList.add('used');
-        slots[pos].textContent = fmtText(t.dataset.v); slots[pos].classList.add('filled'); pos++;
+        slots[pos].textContent = fmtText(shown[pos]); slots[pos].classList.add('filled'); pos++;
         if (pos === letters.length) {
           done = true; slots.forEach(s => s.classList.add('correct')); api.sfx('ok');
           await api.praise(`${word.w}. ${U.pick(DATA.PRAISES)}`);
@@ -802,7 +842,10 @@ function buildGameSteps(lesson) {
   const single = known.filter(l => l.length === 1 && l !== 'h');
   const cons = Progress.knownConsonants();
   const tier = cons.every(c => DATA.CONSONANTS.indexOf(c) < 7) ? 1 : cons.some(c => c.length > 1) ? 3 : 2;
-  const words = DATA.WORDS.filter(w => w.tier <= tier);
+  // Solo palabras que se pueden leer con las letras ya trabajadas; si aún son pocas, las del primer nivel.
+  const knownSet = new Set(known);
+  const readable = DATA.WORDS.filter(w => w.tier <= tier && DATA.graphemes(w.w).every(g => knownSet.has(g)));
+  const words = readable.length >= 8 ? readable : DATA.WORDS.filter(w => w.tier === 1);
   const pickWords = n => U.shuffle(words).slice(0, n);
   // Sonido inicial: vocales y consonantes continuas (m, s, l, f, n) antes que las oclusivas (Herrera y Defior 2005).
   const initialPool = [...DATA.VOWELS, ...single.filter(l => DATA.CONTINUOUS.includes(l)), ...single.filter(l => !DATA.VOWELS.includes(l) && !DATA.CONTINUOUS.includes(l))].slice(0, 8);
@@ -850,13 +893,13 @@ A.buildUnit = (unit) => async (root, api) => {
         slots[pos].textContent = fmtText(t.dataset.v); slots[pos].classList.add('filled'); pos++;
         if (pos === letters.length) {
           done = true; slots.forEach(s => s.classList.add('correct')); api.sfx('ok');
-          await api.praise(`${unit}. Has puesto ${letters.map(letterName).join(', ')}, en orden.`);
+          await api.praise(`${letters.map(letterName).join(', ')}: ${unit}. ${U.pick(DATA.PRAISES)}`);
           resolve(first);
         } else api.say(letterName(t.dataset.v));
       } else {
         first = false; api.sfx('no'); api.miss(unit);
         t.classList.add('wrong'); setTimeout(() => t.classList.remove('wrong'), 700);
-        api.say(`Escucha: ${unit}. Ahora toca la ${letterName(letters[pos])}.`);
+        api.say(`Escucha: ${unit}. Ahora toca la: ${letterName(letters[pos])}.`);
       }
     });
   });
@@ -874,21 +917,28 @@ A.sayUnit = (unit) => {
         <span class="eq-op">=</span><button class="eq-result" data-say="${U.esc(unit)}" aria-label="Oír ${U.esc(unit)}">?</button>
       </div>`,
     promptText: `¿${names.slice(0, -1).map(n => `la <b>${U.esc(n)}</b>`).join(', ')} con la <b>${U.esc(names[names.length - 1])}</b>? Dilo en voz alta`,
-    promptSpoken: `¿${names.slice(0, -1).map(n => 'la ' + n).join(', ')} con la ${names[names.length - 1]}? ¿Qué dice? Toca el micrófono y dilo.`,
+    promptSpoken: `${names.join(', ')}. ¿Qué dice? Toca el micrófono y dilo en voz alta.`,
     modelSpoken: unit,
   });
 };
 
 /* 17. Lee la frase y toca la escena. Cada palabra se puede tocar para oírla (cuenta como ayuda). */
+/* Palabras tocables de una frase; el punto final va pegado a la última para que no salte de línea. */
+const swords = words => words.map((w, i) => `<button class="sword" data-i="${i}">${U.esc(fmtText(w))}${i === words.length - 1 ? '.' : ''}</button>`).join(' ');
 A.readSentence = (sentence, pool) => async (root, api) => {
-  const others = U.shuffle(pool.filter(x => x.t !== sentence.t && x.e[0] !== sentence.e[0] && x.e.slice(-2) !== sentence.e.slice(-2))).slice(0, 2);
+  // Un dibujo comparte protagonista u objeto con la frase (obliga a leerla entera) y otro no se parece en nada.
+  const mine = emojiList(sentence.e);
+  const shared = x => emojiList(x.e).filter(g => mine.includes(g)).length;
+  const cand = U.shuffle(pool.filter(x => x.t !== sentence.t && x.e !== sentence.e && shared(x) < 2));
+  const near = cand.find(x => shared(x) === 1);
+  const others = [...(near ? [near] : []), ...cand.filter(x => x !== near && shared(x) === 0)].slice(0, 2);
   const options = U.shuffle([sentence, ...others]);
   root.innerHTML = `
     ${promptHTML('Lee la frase y toca su dibujo')}
-    <div class="sentence font-letters" id="sentence">${sentence.words.map((w, i) => `<button class="sword" data-i="${i}">${U.esc(fmtText(w))}</button>`).join(' ')}<span class="dot">.</span></div>
+    <div class="sentence font-letters" id="sentence">${swords(sentence.words)}</div>
     <div class="cards scenes" id="cards">${options.map(o => `<button class="card scene" data-v="${U.esc(o.t)}" aria-label="${U.esc(o.t)}">${o.e}</button>`).join('')}</div>`;
   root.querySelector('#sp').onclick = () => api.say('Lee la frase y toca su dibujo.');
-  api.say('Lee la frase. Si una palabra cuesta, tócala para oírla. Luego toca el dibujo.');
+  api.say('Lee la frase y toca su dibujo. Si una palabra cuesta, tócala para oírla.');
   let first = true, done = false;
   root.querySelectorAll('.sword').forEach(b => b.onclick = () => { api.sfx('tap'); api.say(sentence.words[+b.dataset.i]); });
   const ok = await new Promise(resolve => {
@@ -896,12 +946,12 @@ A.readSentence = (sentence, pool) => async (root, api) => {
       if (done) return;
       if (card.dataset.v === sentence.t) {
         done = true; card.classList.add('correct'); api.sfx('ok');
-        await api.praise(`Has leído: ${sentence.t}`);
+        await api.praise(`¡Muy bien leído! ${sentence.t}`);
         resolve(first);
       } else {
         first = false; api.sfx('no');
         card.classList.add('wrong', 'dim'); setTimeout(() => card.classList.remove('wrong'), 700);
-        api.say(`Escucha la frase: ${sentence.t} Busca ese dibujo.`);
+        api.say(`Escucha la frase: ${sentence.t} Busca su dibujo.`);
       }
     });
   });
@@ -923,15 +973,17 @@ A.orderSentence = (sentence) => async (root, api) => {
   const slots = [...root.querySelectorAll('.slot')];
   let pos = 0, first = true, done = false;
   const ok = await new Promise(resolve => {
-    root.querySelectorAll('.tile').forEach(t => t.onclick = async () => {
+    root.querySelectorAll('.tile').forEach(el => el.onclick = async () => {
+      let t = el;
       if (done || t.disabled) return;
-      const i = +t.dataset.i;
-      if (i === pos) {
+      const i = pos;
+      if (sentence.words[+t.dataset.i].toLowerCase() === sentence.words[pos].toLowerCase()) {
+        t = takeTile(root, t, x => +x.dataset.i === pos);
         api.sfx('pop'); t.disabled = true; t.classList.add('used');
         slots[pos].textContent = fmtText(sentence.words[i]); slots[pos].classList.add('filled'); pos++;
         if (pos === sentence.words.length) {
           done = true; slots.forEach(s => s.classList.add('correct')); api.sfx('ok');
-          await api.praise(`${sentence.t} Has ordenado la frase entera.`);
+          await api.praise(`${sentence.t} ¡Has ordenado la frase entera!`);
           resolve(first);
         } else api.say(sentence.words[i]);
       } else {
@@ -962,7 +1014,7 @@ A.story = (story) => async (root, api) => {
       ${promptHTML(`<b>${U.esc(story.title)}</b> · ${line + 1} de ${story.lines.length}`)}
       <div class="story">
         <div class="scene-big"><span class="emoji">${l.e}</span></div>
-        <div class="sentence font-letters" id="sentence">${l.words.map((w, i) => `<button class="sword" data-i="${i}">${U.esc(fmtText(w))}</button>`).join(' ')}<span class="dot">.</span></div>
+        <div class="sentence font-letters" id="sentence">${swords(l.words)}</div>
         <div class="actions">
           <button class="btn nav" id="read" data-say="Oír la frase">${ico('speaker')}Oír</button>
           <button class="btn go big" id="next" data-say="${line < story.lines.length - 1 ? 'Pasar página' : 'La pregunta'}">${line < story.lines.length - 1 ? 'Pasar página' : 'Pregunta'}${ico(line < story.lines.length - 1 ? 'next' : 'question')}</button>
@@ -974,7 +1026,7 @@ A.story = (story) => async (root, api) => {
     // límite de palabra de la voz no son fiables en móvil).
     const readAloud = async () => {
       const total = l.words.reduce((a, w) => a + w.length + 1, 0);
-      const est = 350 + total * 95 / Settings.get().rate;
+      const est = Voice.duration(l.t) || 350 + total * 95 / Settings.get().rate;
       api.say(l.t);
       let t = 0;
       for (let i = 0; i < words.length; i++) {
@@ -986,7 +1038,7 @@ A.story = (story) => async (root, api) => {
     };
     root.querySelector('#sp').onclick = readAloud;
     root.querySelector('#read').onclick = readAloud;
-    api.say(line === 0 ? `${story.title}. Lee la frase. Si quieres, toca "oír" para escucharla.` : 'Lee la frase.');
+    api.say(line === 0 ? `${story.title}. Lee la frase. Si quieres, toca el altavoz para escucharla.` : 'Lee la frase.');
   };
   for (line = 0; line < story.lines.length; line++) {
     if (!api.alive()) return { hits: 0, total: 1 };
@@ -1007,7 +1059,7 @@ A.story = (story) => async (root, api) => {
       if (done) return;
       if (card.dataset.v === q.ok) {
         done = true; card.classList.add('correct'); api.sfx('ok');
-        await api.praise('Has entendido el cuento.');
+        await api.praise('¡Has entendido el cuento!');
         resolve(first);
       } else {
         first = false; api.sfx('no');

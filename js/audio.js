@@ -1,12 +1,13 @@
 'use strict';
-/* Voz (Web Speech API, español) y efectos de sonido (WebAudio, sin archivos). */
+/* Voz (clips grabados con ElevenLabs y, de reserva, Web Speech API) y efectos de sonido (WebAudio, sin archivos). */
 const Voice = (() => {
-  const supported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  const synthOk = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  let seq = 0;
   let voices = [];
   let chosen = null;
 
   function refresh() {
-    if (!supported) return;
+    if (!synthOk) return;
     voices = speechSynthesis.getVoices().filter(v => /^es([-_]|$)/i.test(v.lang));
     const want = Settings.get().voiceURI;
     chosen = voices.find(v => v.voiceURI === want)
@@ -14,7 +15,7 @@ const Voice = (() => {
       || voices.find(v => /es[-_]ES/i.test(v.lang))
       || voices[0] || null;
   }
-  if (supported) {
+  if (synthOk) {
     refresh();
     speechSynthesis.addEventListener('voiceschanged', refresh);
   }
@@ -26,10 +27,9 @@ const Voice = (() => {
        solo se cancela si de verdad está hablando, y se espera un momento antes de hablar.
      - el sintetizador puede quedarse en pausa: se llama a resume() antes de hablar.
      - a veces una frase nunca arranca: si no empieza en 1,2 s, se reintenta una vez. */
-  let seq = 0;
-  function say(text, opts = {}) {
+  function synth(text, opts = {}) {
     return new Promise(resolve => {
-      if (!supported || !text) return resolve();
+      if (!synthOk || !text) return resolve();
       const my = ++seq;
       let done = false, started = false, retried = false, u = null;
       const finish = () => { if (!done) { done = true; resolve(); } };
@@ -61,22 +61,97 @@ const Voice = (() => {
       } catch (e) { finish(); }
     });
   }
-  function stop() { seq++; if (supported) try { speechSynthesis.cancel(); } catch (e) { /* nada */ } }
-  /* Sonido de una letra: si hay un audio grabado en audio/sonidos/<letra>.mp3 se usa (la voz
-     sintetizada no sabe pronunciar /m/ aislada); si no, se dice el nombre de la letra. */
-  const soundCache = {};
-  function sound(letter, fallbackText) {
+
+  /* ---------- Voz grabada de Lía (ElevenLabs) ----------
+     js/voces.js trae el catálogo VOCES: { "texto normalizado": [archivo, segundos] }. Una frase se
+     dice juntando clips: "Toca la sílaba: ma." = "toca la sílaba" + "ma". Los cortes van siempre en
+     los signos de puntuación, donde una pausa suena natural. Si falta un solo trozo, la frase entera
+     la dice la voz del dispositivo, para no mezclar dos voces. */
+  const CLIPS = typeof VOCES !== 'undefined' ? VOCES : {};
+  const hasClips = Object.keys(CLIPS).length > 0;
+  const key = t => String(t).toLowerCase().replace(/[.,:;¿?¡!…"«»]/g, ' ').replace(/\s+/g, ' ').trim();
+  const recorded = () => hasClips && Settings.get().voiceMode !== 'device';
+  /* Trocea un texto en clips, buscando siempre el trozo más largo. Devuelve null si falta alguno. */
+  function plan(text) {
+    const parts = String(text).match(/[^.,:;?!…]+[.,:;?!…]*/g) || [];
+    const segs = parts.map(p => ({ k: key(p), gap: /[.?!…]\s*$/.test(p) ? 0.28 : 0.12 })).filter(x => x.k);
+    const out = [];
+    for (let i = 0; i < segs.length;) {
+      let j = segs.length, hit = null;
+      for (; j > i; j--) { const k = segs.slice(i, j).map(x => x.k).join(' '); if (Object.hasOwn(CLIPS, k)) { hit = k; break; } }
+      if (!hit) return null;
+      out.push({ file: CLIPS[hit][0], dur: CLIPS[hit][1], gap: segs[j - 1].gap });
+      i = j;
+    }
+    return out;
+  }
+  const missing = new Set(); // frases sin grabar, para las pruebas automáticas
+  const speed = () => Math.max(0.6, Math.min(1.35, Settings.get().rate / 0.9));
+  /* Un único elemento de audio reutilizado: iOS solo deja sonar sin toque previo al que ya sonó una vez. */
+  const player = typeof Audio !== 'undefined' ? new Audio() : null;
+  if (player) player.preload = 'auto';
+  const urls = {};
+  const url = f => (typeof VOCES_DATOS !== 'undefined' && VOCES_DATOS[f]) || urls[f] || `audio/voz/${f}.mp3`;
+  /* Baja un clip por adelantado para que no haya hueco entre trozo y trozo. */
+  function preload(f) {
+    if (urls[f] || typeof VOCES_DATOS !== 'undefined' || !/^https?:/.test(location.protocol)) return Promise.resolve();
+    return fetch(`audio/voz/${f}.mp3`).then(r => (r.ok ? r.blob() : null)).then(b => { if (b) urls[f] = URL.createObjectURL(b); }).catch(() => {});
+  }
+  let release = null, talking = false;
+  function setTalking(on) { talking = on; document.documentElement.classList.toggle('hablando', on); }
+  function playClip(clip) {
     return new Promise(resolve => {
-      if (soundCache[letter] === false) return say(fallbackText).then(resolve);
-      const a = soundCache[letter] || new Audio(`audio/sonidos/${encodeURIComponent(letter)}.mp3`);
-      soundCache[letter] = a;
-      stop();
-      a.onended = () => resolve();
-      a.onerror = () => { soundCache[letter] = false; say(fallbackText).then(resolve); };
-      a.play().catch(() => { soundCache[letter] = false; say(fallbackText).then(resolve); });
+      let timer = 0;
+      const finish = ok => { clearTimeout(timer); player.onended = player.onerror = null; if (release === finish) release = null; resolve(ok); };
+      release = finish;
+      player.onended = () => finish(true);
+      player.onerror = () => finish(false);
+      player.src = url(clip.file);
+      player.playbackRate = player.defaultPlaybackRate = speed();
+      timer = setTimeout(() => finish(true), clip.dur * 1000 / speed() + 2500);
+      const p = player.play();
+      if (p) p.catch(() => finish(false));
     });
   }
-  return { supported, say, sound, stop, refresh, voices: () => voices, current: () => chosen };
+  async function playPlan(clips, my, text) {
+    setTalking(true);
+    clips.forEach(c => preload(c.file));
+    for (let i = 0; i < clips.length; i++) {
+      const ok = await playClip(clips[i]);
+      if (my !== seq) return;
+      if (!ok) { setTalking(false); return synth(text); }
+      if (i < clips.length - 1) await new Promise(r => setTimeout(r, clips[i].gap * 1000 / speed()));
+      if (my !== seq) return;
+    }
+    setTalking(false);
+  }
+  /* Dice un texto. La promesa se cumple al terminar o al ser interrumpida por otra frase. */
+  function say(text, opts = {}) {
+    if (!text) return Promise.resolve();
+    stop();
+    if (recorded()) {
+      const clips = plan(text);
+      if (clips && clips.length) { const my = ++seq; return playPlan(clips, my, text); }
+      missing.add(String(text));
+    }
+    if (!synthOk) return Promise.resolve();
+    setTalking(true);
+    const mine = synth(text, opts); const my = seq;
+    return mine.then(() => { if (my === seq) setTalking(false); });
+  }
+  function stop() {
+    seq++;
+    if (player && release) { player.pause(); release(false); }
+    if (synthOk) try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch (e) { /* nada */ }
+    setTalking(false);
+  }
+  /* Milisegundos que dura un texto con la voz grabada (0 si no está grabado). */
+  function duration(text) {
+    const c = recorded() && plan(text);
+    return c ? 1000 * c.reduce((a, x, i) => a + x.dur + (i < c.length - 1 ? x.gap : 0), 0) / speed() : 0;
+  }
+  const has = text => recorded() && !!plan(text);
+  return { supported: synthOk || hasClips, hasClips, synthOk, recorded, say, stop, refresh, duration, has, missing, speaking: () => talking, voices: () => voices, current: () => chosen };
 })();
 
 const Sfx = (() => {
@@ -196,8 +271,8 @@ const Listen = (() => {
   /* Normaliza para comparar lo oído con lo esperado: sin tildes, sin signos, y con las
      equivalencias de pronunciación del español (b/v, ll/y, z/s, c/k, ce/se, ge/je, h muda). */
   function canon(s) {
-    let t = String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    t = t.replace(/ñ/g, 'ni').replace(/[^a-z]/g, '');
+    let t = String(s || '').toLowerCase().replace(/ñ/g, 'ni').replace(/ch/g, 'x').normalize('NFD').replace(/[̀-ͯ]/g, '');
+    t = t.replace(/[^a-z]/g, '');
     t = t.replace(/qu/g, 'k').replace(/c([ei])/g, 's$1').replace(/c/g, 'k').replace(/z/g, 's')
       .replace(/g([ei])/g, 'j$1').replace(/gu([ei])/g, 'g$1').replace(/v/g, 'b').replace(/ll/g, 'y')
       .replace(/h/g, '').replace(/w/g, 'u');
