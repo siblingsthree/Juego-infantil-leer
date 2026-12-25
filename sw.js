@@ -1,8 +1,8 @@
 /* Service worker: primero la red (así las actualizaciones llegan en la siguiente carga);
    la caché solo se usa sin conexión. Los clips de voz son la excepción: no cambian, así que se
    guardan aparte y se sirven primero desde la caché. Si se regraban, hay que subir el número de VOZ. */
-const CACHE = 'bosque-letras-v7';
-const VOZ = 'bosque-voz-v1';
+const CACHE = 'bosque-letras-v8';
+const VOZ = 'bosque-voz-v2';
 importScripts('js/voces.js');
 const FONTS = ['andika-latin-400', 'andika-latin-700', 'baloo-2-latin-600', 'baloo-2-latin-800', 'nunito-latin-600', 'nunito-latin-700', 'nunito-latin-900'].map(f => `fonts/${f}-normal.woff2`);
 const ASSETS = ['./', 'index.html', 'fichas.html', 'manifest.webmanifest', 'css/style.css', 'css/fuentes.css',
@@ -15,7 +15,7 @@ const CLIPS = [...new Set(Object.values(VOCES).map(v => `audio/voz/${v[0]}.mp3`)
 async function guardarVoz() {
   const c = await caches.open(VOZ), hay = new Set((await c.keys()).map(r => new URL(r.url).pathname));
   const faltan = CLIPS.filter(u => !hay.has(new URL(u, self.registration.scope).pathname));
-  const uno = async () => { while (faltan.length) await c.add(faltan.pop()).catch(() => {}); };
+  const uno = async () => { while (faltan.length) await c.add(new Request(faltan.pop(), { cache: 'reload' })).catch(() => {}); };
   await Promise.all([uno(), uno(), uno(), uno()]);
 }
 /* Safari pide el audio por trozos (Range) y no acepta la respuesta entera: se le da el trozo pedido. */
@@ -30,7 +30,7 @@ async function voz(req) {
   const c = await caches.open(VOZ);
   let hit = await c.match(req.url);
   if (!hit) {
-    hit = await fetch(req.url);
+    hit = await fetch(req.url, { cache: 'reload' });
     if (hit.ok) await c.put(req.url, hit.clone());
   }
   return trozo(req, hit);
