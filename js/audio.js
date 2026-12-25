@@ -248,18 +248,22 @@ const Listen = (() => {
   function platformHint(status) {
     const ua = navigator.userAgent;
     const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    // En iPhone cada navegador tiene su propio permiso: solo se nombra el que se identifica.
+    const otro = ios && ([['CriOS', 'Chrome'], ['EdgiOS', 'Edge'], ['FxiOS', 'Firefox'], ['OPiOS|OPT/|OPR/', 'Opera'], ['DuckDuckGo|Ddg/', 'DuckDuckGo'], ['Ecosia', 'Ecosia'], ['Brave', 'Brave'], ['GSA/', 'Google']].find(([k]) => new RegExp(k).test(ua)) || [])[1];
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const inFrame = window.top !== window.self;
     if (inFrame) return 'La página está dentro de otra (por ejemplo el enlace de Claude): ahí el micrófono está bloqueado. Abre la dirección de github.io directamente.';
     if (!supported) return ios ? 'Este navegador no reconoce voz. En iPhone o iPad usa Safari.' : 'Este navegador no reconoce voz. Usa Chrome, Edge o Safari.';
     if (status === 'denied') return ios
-      ? 'Safari no tiene permiso. En el iPhone: Ajustes → Safari → Micrófono → Permitir; y Ajustes → General → Teclado → Activar dictado. Si lo abriste desde el icono de pantalla de inicio, prueba primero en Safari normal.'
+      ? (otro
+        ? `Estás en ${otro}, no en Safari. Lo más fiable es abrir esta misma dirección en Safari. Si quieres seguir en ${otro}: Ajustes del iPhone → Apps → ${otro} → activa Micrófono y Reconocimiento de voz.`
+        : 'No hay permiso de micrófono. Primero comprueba que estás en Safari (icono de la brújula azul): otros navegadores del iPhone suelen bloquearlo. En Safari: Ajustes del iPhone → Apps → Safari → Micrófono → Permitir; y Ajustes → General → Teclado → Activar dictado. Después cierra esta página y vuelve a abrirla.')
       : 'El navegador no tiene permiso de micrófono. Toca el candado o el icono junto a la dirección → Permisos → Micrófono → Permitir.';
     if (status === 'nomic') return 'No se encuentra ningún micrófono. Comprueba que otra app no lo esté usando.';
     if (status === 'network') return 'El reconocimiento necesita conexión a internet (Chrome y Edge envían el audio a sus servidores).';
     if (status === 'nospeech') {
       if (ios && standalone) return 'No se oyó nada. En iPhone, abierto desde el icono de pantalla de inicio, el reconocimiento a veces no arranca: prueba en Safari normal.';
-      if (!last.audio) return 'El reconocimiento arrancó pero no llegó audio del micrófono. En iPhone: Ajustes → Safari → Micrófono → Permitir, y comprueba que ninguna otra app lo está usando.';
+      if (!last.audio) return 'El reconocimiento arrancó pero no llegó audio del micrófono. En iPhone: Ajustes → Apps → Safari → Micrófono → Permitir, y comprueba que ninguna otra app lo está usando.';
       if (!last.sound) return 'El micrófono capta pero no detectó sonido: habla más fuerte y más cerca.';
       if (!last.speech) return 'Detectó sonido pero no lo reconoció como habla: habla claro, una palabra, a unos 20 cm.';
       return 'Detectó habla pero no devolvió texto. En iPhone hace falta Ajustes → General → Teclado → Activar dictado y conexión a internet.';
