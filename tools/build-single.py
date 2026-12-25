@@ -25,9 +25,10 @@ def inline(block_name, render):
 inline('css', lambda css: '<style>\n%s\n</style>\n' % css_todo(css))
 inline('js', lambda js: '<script>\n%s\n</script>\n' % js.replace('</script>', '<\\/script>'))
 
-voz = {f.stem: data(f) for f in sorted((root / 'audio/voz').glob('*.mp3'))}
+# La voz va en base64 suelto y se convierte en direcciones data: al arrancar (cientos de data: en el HTML dan problemas en algunos visores).
+voz = {f.stem: base64.b64encode(f.read_bytes()).decode() for f in sorted((root / 'audio/voz').glob('*.mp3'))}
 img = {k: data(root / 'img' / f) for k, f in {'lia': 'lia.webp', 'feliz': 'lia-feliz.webp', 'duerme': 'lia-duerme.webp'}.items()}
-html = html.replace('<script>', '<script>\nconst VOCES_DATOS = %s;\nconst IMG_DATOS = %s;\n</script>\n<script>' % (json.dumps(voz), json.dumps(img)), 1)
+html = html.replace('<script>', '<script>\nconst VOCES_DATOS = %s;\nfor (const k in VOCES_DATOS) VOCES_DATOS[k] = "data:audio/mpeg;base64," + VOCES_DATOS[k];\nconst IMG_DATOS = %s;\n</script>\n<script>' % (json.dumps(voz), json.dumps(img)), 1)
 html = re.sub(r'<link rel="manifest"[^>]*>\s*', '', html)
 html = re.sub(r'href="(img/[^"]+\.png)"', lambda m: 'href="%s"' % data(root / m.group(1)), html)
 
