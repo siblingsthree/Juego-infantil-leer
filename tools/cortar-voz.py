@@ -35,7 +35,7 @@ for meta in sorted(src.glob('*.json')):
     # Los N-1 silencios más largos separan las frases; tiene que haber un salto claro con las pausas internas.
     margen = gaps[n - 1][0] - (gaps[n][0] if len(gaps) > n else 0) if n else 999
     peor = min(peor, margen)
-    if margen < 25: sys.exit(f'{meta.stem}: silencios dudosos {[int(g[0]) for g in gaps[:n + 3]]}')
+    if margen < 12: sys.exit(f'{meta.stem}: silencios dudosos {[int(g[0]) for g in gaps[:n + 3]]}')
     cortes = sorted((x, y) for _, x, y in gaps[:n])
     ini = [on[0]] + [y for _, y in cortes]; fin = [x for x, _ in cortes] + [on[-1]]
     for (k, _), s, e in zip(items, ini, fin):

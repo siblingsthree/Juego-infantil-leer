@@ -87,7 +87,7 @@ La voz son 534 clips cortos en `audio/voz/`. Cada frase se compone juntando troz
 Para cambiar o añadir textos:
 
 1. `node tools/catalogo-voz.js` recorre el juego y escribe en `tools/voz.json` todos los textos que hacen falta.
-2. Graba los nuevos en tandas de unas 7 frases, con un segundo de silencio entre ellas. Con ElevenLabs usa el modelo v4: el multilingual v2 convertía la jota en "y" ("oveya"). La transcripción automática no detecta esos fallos, hay que escucharlo.
+2. Graba los nuevos en tandas de unas 7 frases, con un segundo de silencio entre ellas. Con ElevenLabs usa el modelo v4: el multilingual v2 convertía la jota en "y" ("oveya"). La transcripción automática no detecta esos fallos, hay que escucharlo. La voz es Sara Martin (castellana, `KHCvMklQZZo0O30ERnVn`); no mezcles voces ni modelos. Las sílabas sueltas se piden en fonética entre barras para fijar el sonido castellano (`/θa/` para za, `/xa/` para ja), separadas con `[long pause]`.
 3. `python3 tools/cortar-voz.py CARPETA` corta las tandas, iguala el volumen y escribe `audio/voz/` y `js/voces.js`. La carpeta debe tener las grabaciones de todo el catálogo.
 4. `node tools/prueba-robot.js` juega todas las lecciones y avisa de errores y de frases sin grabar.
 5. Si se regraba un clip que ya existía, sube el número de `VOZ` en `sw.js`: los dispositivos guardan los clips.
