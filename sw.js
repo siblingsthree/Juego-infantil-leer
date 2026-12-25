@@ -1,20 +1,22 @@
 /* Service worker: primero la red (así las actualizaciones llegan en la siguiente carga);
    la caché solo se usa sin conexión. Los clips de voz son la excepción: no cambian, así que se
-   guardan aparte y se sirven primero desde la caché. Si se regraban, hay que subir el número de VOZ. */
-const CACHE = 'bosque-letras-v9';
-const VOZ = 'bosque-voz-v3';
-importScripts('js/voces.js');
+   guardan aparte y se sirven primero desde la caché. VOZ_V es la huella de las grabaciones: la escribe
+   tools/cortar-voz.py y va en la dirección de cada clip, para que nunca suene una copia antigua. */
+const CACHE = 'bosque-letras-v10';
+const VOZ_V = '2da2d145';
+const VOZ = 'bosque-voz-' + VOZ_V;
+importScripts('js/voces.js?v=' + VOZ_V);
 const FONTS = ['andika-latin-400', 'andika-latin-700', 'baloo-2-latin-600', 'baloo-2-latin-800', 'nunito-latin-600', 'nunito-latin-700', 'nunito-latin-900'].map(f => `fonts/${f}-normal.woff2`);
 const ASSETS = ['./', 'index.html', 'fichas.html', 'manifest.webmanifest', 'css/style.css', 'css/fuentes.css',
   ...['data', 'voces', 'store', 'audio', 'strokes', 'tracing', 'icons', 'confetti', 'twotap', 'activities', 'app'].map(f => `js/${f}.js`),
   ...['lia.webp', 'lia-feliz.webp', 'lia-duerme.webp', 'bosque.webp', 'icono-48.png', 'icono-180.png', 'icono-192.png', 'icono-512.png'].map(f => `img/${f}`),
   ...FONTS];
-const CLIPS = [...new Set(Object.values(VOCES).map(v => `audio/voz/${v[0]}.mp3`))];
+const CLIPS = [...new Set(Object.values(VOCES).map(v => `audio/voz/${v[0]}.mp3?v=${VOZ_V}`))];
 
 /* Baja toda la voz en segundo plano, de pocos en pocos, para poder jugar sin conexión. */
 async function guardarVoz() {
-  const c = await caches.open(VOZ), hay = new Set((await c.keys()).map(r => new URL(r.url).pathname));
-  const faltan = CLIPS.filter(u => !hay.has(new URL(u, self.registration.scope).pathname));
+  const c = await caches.open(VOZ), hay = new Set((await c.keys()).map(r => r.url));
+  const faltan = CLIPS.filter(u => !hay.has(new URL(u, self.registration.scope).href));
   const uno = async () => { while (faltan.length) await c.add(new Request(faltan.pop(), { cache: 'reload' })).catch(() => {}); };
   await Promise.all([uno(), uno(), uno(), uno()]);
 }

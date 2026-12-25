@@ -23,7 +23,9 @@ const App = (() => {
   }
 
   /* ---------- Inicio ---------- */
+  let hayNueva = false; // se ha instalado una versión nueva: se carga en cuanto no interrumpe
   function home() {
+    if (hayNueva) { location.reload(); return; }
     runToken++; Voice.stop(); Listen.stop();
     view = { name: 'home' };
     setTop({ title: 'Bosque de Letras', back: null });
@@ -496,7 +498,11 @@ const App = (() => {
     }
     home();
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
+        hayNueva = true;
+        if (view.name === 'home' && modal.hidden) location.reload();
+      });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
       // Con el juego ya en marcha, se guarda toda la voz (unos 6 MB) para poder jugar sin conexión.
       navigator.serviceWorker.ready.then(r => setTimeout(() => r.active && r.active.postMessage('guardar-voz'), 4000));
     }

@@ -4,7 +4,7 @@ Uso: python3 tools/cortar-voz.py CARPETA   (necesita ffmpeg y numpy)
 CARPETA contiene parejas NN.mp3 + NN.json. El json es la lista [[clave, texto], …] en el orden grabado,
 con al menos 1 segundo de silencio entre frases. Una clave null descarta ese trozo, y si una clave se repite
 gana el último archivo por orden alfabético (así se corrigen tomas malas sin tocar las demás). Las claves y los alias salen de tools/voz.json."""
-import sys, json, re, pathlib, subprocess, unicodedata
+import sys, json, re, hashlib, pathlib, subprocess, unicodedata
 import numpy as np
 root = pathlib.Path(__file__).resolve().parent.parent
 src = pathlib.Path(sys.argv[1]); out = root / 'audio/voz'; out.mkdir(parents=True, exist_ok=True)
@@ -53,6 +53,9 @@ if falta: sys.exit(f'Faltan grabaciones: {falta}')
 for f in out.glob('*.mp3'):
     if f.stem not in used: print('sin usar:', f.name)
 for k, v in cat['alias'].items(): clips[k] = clips[v]
+# Huella de todas las grabaciones: va en la dirección de cada clip y en sw.js, así ninguna copia antigua se cuela al regrabar.
+ver = hashlib.md5(b''.join((out / f'{n}.mp3').read_bytes() for n in sorted(used))).hexdigest()[:8]
+sw = root / 'sw.js'; sw.write_text(re.sub(r"VOZ_V = '[^']*'", f"VOZ_V = '{ver}'", sw.read_text(encoding='utf-8')), encoding='utf-8')
 filas = ',\n'.join(f'  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}' for k, v in clips.items())
-(root / 'js/voces.js').write_text("'use strict';\n/* Generado por tools/cortar-voz.py. Frase normalizada -> [archivo de audio/voz, segundos]. */\nconst VOCES = {\n" + filas + '\n};\n', encoding='utf-8')
+(root / 'js/voces.js').write_text("'use strict';\n/* Generado por tools/cortar-voz.py. Frase normalizada -> [archivo de audio/voz, segundos]. */\nconst VOCES_V = '" + ver + "';\nconst VOCES = {\n" + filas + '\n};\n', encoding='utf-8')
 print(len(used), 'clips;', len(cat['alias']), 'alias; margen mínimo entre pausas', peor * 10, 'ms; sobran', sobra)

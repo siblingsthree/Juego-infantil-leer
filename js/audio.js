@@ -91,11 +91,12 @@ const Voice = (() => {
   const player = typeof Audio !== 'undefined' ? new Audio() : null;
   if (player) player.preload = 'auto';
   const urls = {};
-  const url = f => (typeof VOCES_DATOS !== 'undefined' && VOCES_DATOS[f]) || urls[f] || `audio/voz/${f}.mp3`;
+  const ruta = f => `audio/voz/${f}.mp3?v=${VOCES_V}`;
+  const url = f => (typeof VOCES_DATOS !== 'undefined' && VOCES_DATOS[f]) || urls[f] || ruta(f);
   /* Baja un clip por adelantado para que no haya hueco entre trozo y trozo. */
   function preload(f) {
     if (urls[f] || typeof VOCES_DATOS !== 'undefined' || !/^https?:/.test(location.protocol)) return Promise.resolve();
-    return fetch(`audio/voz/${f}.mp3`).then(r => (r.ok ? r.blob() : null)).then(b => { if (b) urls[f] = URL.createObjectURL(b); }).catch(() => {});
+    return fetch(ruta(f)).then(r => (r.ok ? r.blob() : null)).then(b => { if (b) urls[f] = URL.createObjectURL(b); }).catch(() => {});
   }
   let release = null, talking = false;
   function setTalking(on) { talking = on; document.documentElement.classList.toggle('hablando', on); }
