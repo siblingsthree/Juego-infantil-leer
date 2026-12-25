@@ -195,6 +195,29 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: 
 .sticker-earned { font-size: 1.2rem; }
 .sticker-earned .emoji { font-size: 2.4rem; vertical-align: middle; }
 
+/* ---- Reto del día y jardín ---- */
+.daily { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.reto, .garden-card { font: inherit; color: var(--fg); border: 5px solid #fff; border-radius: 34px; padding: 12px 18px; box-shadow: var(--shadow); min-height: 92px; }
+.reto { display: flex; align-items: center; gap: 14px; text-align: left; background: linear-gradient(160deg, #FFE98A, #FFC93C); transition: transform .12s; }
+.reto:active { transform: translateY(3px); }
+.reto-emoji { font-size: 2.4rem; width: 68px; height: 68px; flex: none; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.reto:not(.done):not(.resting) .reto-emoji { animation: bob 1.8s ease-in-out infinite; }
+.reto.resting { filter: saturate(.4); }
+.reto-text b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; line-height: 1.1; }
+.reto-text small { font-size: 1rem; font-weight: 700; }
+.garden-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(#DDF4FF 45%, #A9E08B); }
+.garden-card b { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; line-height: 1; }
+.garden { display: flex; gap: 4px; justify-content: center; }
+.plot { position: relative; width: 36px; height: 44px; display: grid; place-items: start center; font-size: 1.6rem; line-height: 1.15; }
+.plot::before { content: ''; position: absolute; left: 3px; right: 3px; bottom: 0; height: 11px; border-radius: 50%; background: #9A6B43; z-index: -1; }
+.garden-card { isolation: isolate; }
+.plot.gold { background: radial-gradient(circle, #FFE36B 35%, rgba(255, 227, 107, 0) 72%); }
+.plot.new { animation: star-in .6s .3s both; }
+.summary .garden-card { width: 100%; max-width: 420px; margin: 0 auto; padding-inline: 8px; }
+.summary-reto { font-size: 4.5rem; line-height: 1; animation: star-in .5s both; }
+.stickers.prizes { margin-bottom: 12px; }
+.sticker.gold { background: #FFF3BF; }
+
 /* ---- Álbum ---- */
 .album { max-width: 820px; margin: 0 auto; text-align: center; background: rgba(255, 255, 255, .9); border-radius: 40px; padding: 12px 20px 24px; box-shadow: var(--shadow); }
 .stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }

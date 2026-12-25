@@ -38,6 +38,7 @@ const App = (() => {
           <button class="mascot" id="mascot" aria-label="Lía la lechuza">${lia(resting ? 'duerme' : 'lia')}</button>
           <div class="bubble">${resting ? 'Lía descansa. Hoy ya hemos jugado. ¡Hasta mañana!' : `¡Hola${Settings.get().childName ? ', <b>' + U.esc(Settings.get().childName) + '</b>' : ''}! Soy <b>Lía</b>. ¿Qué quieres aprender hoy?`}</div>
         </div>
+        ${Settings.get().daily ? dailyHtml(resting) : ''}
         <div class="worlds">
           ${DATA.WORLDS.map(w => `
             <button class="world world-${w.color}" data-w="${w.id}" data-say="${U.esc(w.title)}">
@@ -54,11 +55,60 @@ const App = (() => {
         </div>
       </section>`;
     screen.querySelector('#mascot').onclick = () => { Sfx.play('pop'); const n = Settings.get().childName; const hola = '¡Hola! '; const rest = resting ? 'Hoy ya hemos jugado. ¡Hasta mañana!' : 'Soy Lía, la lechuza. Toca un mundo para empezar a jugar.'; Voice.say(hola + (n && (Voice.has(n) || !Voice.recorded()) ? n + '. ' : '') + rest); };
+    const closed = b => {
+      if (!Session.isClosed()) return false;
+      Sfx.play('no'); Voice.say('Hoy ya hemos jugado. Un adulto puede abrirlo en ajustes.');
+      b.classList.add('wrong'); setTimeout(() => b.classList.remove('wrong'), 600);
+      return true;
+    };
+    const daily = s => screen.querySelector(s);
+    if (daily('#reto')) daily('#reto').onclick = e => {
+      if (Progress.challengeDone()) { Sfx.play('pop'); Voice.say('El reto de hoy ya está hecho. Mañana habrá otro.'); return; }
+      if (closed(e.currentTarget)) return;
+      Sfx.play('tap'); challenge();
+    };
+    if (daily('#garden')) daily('#garden').onclick = () => { Sfx.play('pop'); Voice.say('Cada día que juegas crece una flor.'); };
     screen.querySelectorAll('.world').forEach(b => b.onclick = () => {
-      if (Session.isClosed()) { Sfx.play('no'); Voice.say('Hoy ya hemos jugado. Un adulto puede abrirlo en ajustes.'); b.classList.add('wrong'); setTimeout(() => b.classList.remove('wrong'), 600); return; }
+      if (closed(b)) return;
       Sfx.play('tap'); world(b.dataset.w);
     });
     screen.querySelector('#album').onclick = () => { Sfx.play('tap'); album(); };
+  }
+
+  /* ---------- Reto del día y jardín ---------- */
+  const FLOWERS = ['🌷', '🌻', '🌼', '🌹', '🌺', '🏵️', '🌸'];
+  function gardenHtml(isNew) {
+    const g = Progress.garden();
+    return `<span class="garden" role="img" aria-label="${g.flowers.length} de 7 flores">${FLOWERS.map((f, i) => {
+      const x = g.flowers[i];
+      return `<span class="plot ${x ? 'on' : ''} ${x && x.gold ? 'gold' : ''} ${isNew && i === g.flowers.length - 1 ? 'new' : ''}">${x ? f : ''}</span>`;
+    }).join('')}</span>`;
+  }
+  function dailyHtml(resting) {
+    const done = Progress.challengeDone(), l = challengeLesson();
+    return `<div class="daily">
+      <button class="reto ${done ? 'done' : ''} ${resting && !done ? 'resting' : ''}" id="reto" data-say="${done ? 'El reto de hoy ya está hecho' : 'El reto del día'}">
+        <span class="reto-emoji">${done ? '🌟' : l.emoji}</span>
+        <span class="reto-text"><b>${done ? '¡Reto conseguido!' : 'Reto del día'}</b><small>${done ? 'Mañana habrá otro' : U.esc(l.title)}</small></span>
+      </button>
+      <button class="garden-card" id="garden" data-say="Mi jardín"><b>Mi jardín</b>${gardenHtml()}</button>
+    </div>`;
+  }
+  function challengeLesson() {
+    const easy = DATA.CONSONANTS.filter(c => Progress.stars('c-' + c) > 0).length < 2;
+    return DATA.challengeFor(Progress.today(), easy);
+  }
+  function challenge() { const l = challengeLesson(); lesson({ id: 'reto', reto: true, lessons: [l] }, 0); }
+  /* Planta la flor de hoy y devuelve lo que hay que enseñar y decir en el resumen. */
+  function growGarden(gold) {
+    const r = Progress.plant(gold);
+    if (!Settings.get().daily) return { html: '', say: '' };
+    const prize = r.full ? DATA.PRIZES[Progress.garden().gardens - 1] : null;
+    const show = r.fresh || gold;
+    return {
+      html: show ? `<div class="garden-card">${gardenHtml(true)}</div>${prize ? `<p class="sticker-earned">Jardín completo. Pegatina especial: <span class="emoji">${prize}</span></p>` : ''}` : '',
+      say: (r.fresh ? ' Ha crecido una flor en tu jardín.' : '') + (gold ? ' ¡Tu flor es de oro!' : '') + (r.full ? ' ¡Jardín completo!' + (prize ? ' Has ganado una pegatina especial.' : '') : ''),
+    };
   }
 
   /* ---------- Mundo: lista de lecciones ---------- */
@@ -119,7 +169,7 @@ const App = (() => {
       if (token !== runToken) return;
       setTop({
         title: `${l.emoji} ${l.title}`,
-        back: () => world(w.id),
+        back: w.reto ? home : () => world(w.id),
         dotsHtml: steps.map((s, j) => `<i class="dot ${j < i ? 'done' : ''} ${j === i ? 'now' : ''}" title="${U.esc(s.name)}"></i>`).join(''),
       });
       screen.innerHTML = '';
@@ -136,33 +186,34 @@ const App = (() => {
     // Las estrellas premian la práctica (veces completada), no el acierto a la primera.
     const rec = Progress.complete(l);
     Session.lessonDone();
-    summary(w, idx, rec.stars, firstTime);
+    summary(w, idx, rec.stars, firstTime, growGarden(!!w.reto));
   }
 
-  function summary(w, idx, stars, firstTime) {
+  function summary(w, idx, stars, firstTime, grown) {
     const l = w.lessons[idx];
     const next = w.lessons[idx + 1];
-    setTop({ title: `${l.emoji} ${l.title}`, back: () => world(w.id) });
+    setTop({ title: `${l.emoji} ${l.title}`, back: w.reto ? home : () => world(w.id) });
     Confetti.burst(140);
     Sfx.play('win');
     const tipFn = DATA.FAMILY_TIPS[l.type] || DATA.FAMILY_TIPS.game;
     const tip = tipFn(l.letter || '');
     const closing = Session.shouldClose();
-    Voice.say(closing
+    Voice.say((w.reto ? '¡Has conseguido el reto del día! ' : '') + (closing
       ? 'Has terminado la lección y hemos jugado un buen rato. Lo dejamos por hoy. Cuéntale a alguien qué has aprendido.'
-      : stars === 3 ? 'Lección completada. Ya la has practicado tres veces: se nota.' : stars === 2 ? 'Lección completada. Cada vez que la repites, la aprendes mejor.' : 'Lección completada. Si la repites otro día, ganarás otra estrella.');
+      : w.reto ? '' : stars === 3 ? 'Lección completada. Ya la has practicado tres veces: se nota.' : stars === 2 ? 'Lección completada. Cada vez que la repites, la aprendes mejor.' : 'Lección completada. Si la repites otro día, ganarás otra estrella.') + grown.say);
     screen.innerHTML = `
       <section class="summary">
         ${lia(closing ? 'duerme' : 'feliz', 'big')}
-        <div class="summary-stars">${[1, 2, 3].map(n => `<span class="big-star ${n <= stars ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</span>`).join('')}</div>
-        <h2>${closing ? 'Hemos terminado por hoy' : '¡Lección completada!'}</h2>
-        ${firstTime ? `<p class="sticker-earned">Nueva pegatina para tu álbum: <span class="emoji">${l.emoji}</span></p>` : '<p class="muted">Esta pegatina ya la tenías. Repetir también cuenta.</p>'}
+        ${w.reto ? '<div class="summary-reto">🌟</div>' : `<div class="summary-stars">${[1, 2, 3].map(n => `<span class="big-star ${n <= stars ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</span>`).join('')}</div>`}
+        <h2>${w.reto ? '¡Reto conseguido!' : closing ? 'Hemos terminado por hoy' : '¡Lección completada!'}</h2>
+        ${grown.html}
+        ${firstTime ? `<p class="sticker-earned">Nueva pegatina para tu álbum: <span class="emoji">${l.emoji}</span></p>` : w.reto ? '' : '<p class="muted">Esta pegatina ya la tenías. Repetir también cuenta.</p>'}
         <div class="family-tip"><span class="emoji">👨‍👩‍👧</span><div><b>Para hacer juntos, sin pantalla:</b><br>${U.esc(tip)}</div></div>
         ${closing ? `<p class="muted">Llevamos ${Session.minutes()} minutos. Para seguir, un adulto puede abrirlo en ⚙️ Ajustes.</p>` : ''}
         <div class="actions column">
           ${closing ? `<button class="btn nav big" id="home" data-say="Hasta mañana">${ico('moon')}Hasta mañana</button>` : next ? `<button class="btn go big" id="next" data-say="Siguiente lección">Siguiente: ${U.esc(next.title)}${ico('next')}</button>` : `<button class="btn go big" id="home" data-say="Volver al bosque">${ico('home')}Volver al bosque</button>`}
-          ${closing ? '' : `<button class="btn nav" id="again" data-say="Jugar otra vez">${ico('replay')}Otra vez</button>`}
-          ${closing ? '' : `<button class="btn nav" id="list" data-say="Ver las lecciones">${ico('list')}Lecciones</button>`}
+          ${closing || w.reto ? '' : `<button class="btn nav" id="again" data-say="Jugar otra vez">${ico('replay')}Otra vez</button>`}
+          ${closing || w.reto ? '' : `<button class="btn nav" id="list" data-say="Ver las lecciones">${ico('list')}Lecciones</button>`}
         </div>
       </section>`;
     const q = s => screen.querySelector(s);
@@ -213,10 +264,12 @@ const App = (() => {
     const have = Progress.load().stickers;
     const all = DATA.WORLDS.flatMap(w => w.lessons.map(l => l.emoji));
     const uniq = [...new Set(all)];
+    const prizes = DATA.PRIZES.slice(0, Progress.garden().gardens);
     Voice.say(have.length ? '¡Mira tus pegatinas!' : 'Tu álbum está vacío. Completa una lección para ganar tu primera pegatina.');
     screen.innerHTML = `
       <section class="album">
         <p class="muted">${have.length} de ${uniq.length} pegatinas</p>
+        ${prizes.length ? `<div class="stickers prizes">${prizes.map(e => `<span class="sticker on gold">${e}</span>`).join('')}</div>` : ''}
         <div class="stickers">${uniq.map(e => `<span class="sticker ${have.includes(e) ? 'on' : ''}">${have.includes(e) ? e : '?'}</span>`).join('')}</div>
       </section>`;
   }
@@ -327,6 +380,10 @@ const App = (() => {
         <input type="checkbox" id="twoTap" ${s.twoTap ? 'checked' : ''}>
       </div>
       <div class="field row">
+        <label for="daily">Reto del día y jardín: crece una flor cada día que juega; si un día no juega, no pierde nada</label>
+        <input type="checkbox" id="daily" ${s.daily ? 'checked' : ''}>
+      </div>
+      <div class="field row">
         <label for="soundFx">Efectos de sonido</label>
         <input type="checkbox" id="soundFx" ${s.soundFx ? 'checked' : ''}>
       </div>
@@ -352,6 +409,7 @@ const App = (() => {
     q('#pilot').onclick = () => pilotTest();
     q('#copyReport').onclick = () => copyReport(q('#reportBox'));
     q('#startFrom').onchange = e => { if (e.target.value) { Progress.startFrom(e.target.value); q('.report').innerHTML = familyReport(); } };
+    q('#daily').onchange = e => Settings.set({ daily: e.target.checked });
     q('#soundFx').onchange = e => Settings.set({ soundFx: e.target.checked });
     q('#twoTap').onchange = e => Settings.set({ twoTap: e.target.checked });
     q('#test').onclick = () => Voice.say('Hola. Vamos a jugar con las letras: ma, me, mi, mo, mu.');
@@ -472,6 +530,7 @@ const App = (() => {
       <ul>
         <li><b>${done}</b> de ${total} lecciones completadas · <b>${d.stickers.length}</b> pegatinas</li>
         <li>Últimos 7 días con juego: <b>${days.length}</b> · minutos: <b>${mins}</b></li>
+        <li>Días jugados en total: <b>${Progress.garden().total}</b> · seguidos: <b>${Progress.streak()}</b></li>
         <li>Lo que más cuesta: ${hard.length ? hard.map(([k, n]) => `<b>${U.esc(letterLabel(k))}</b> (${n} fallos)`).join(', ') : 'aún sin datos'}</li>
       </ul>
       ${tips.length ? `<p><b>Para practicar sin pantalla:</b></p><ul>${tips.map(t => `<li>${U.esc(t)}</li>`).join('')}</ul>` : ''}

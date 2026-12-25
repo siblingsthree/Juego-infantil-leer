@@ -31,6 +31,7 @@ Busca las parejas. Cada letra grande tiene su letra pequeña.|Busca las parejas.
 Busca todas las letras:|Hay tres.|Hay cuatro.|Falta una sílaba. ¿Cuál es?|¿Dónde pone?|Ahí pone:|Busca:|Escríbela con las letras.|Fórmala con las letras.|Ahora toca la:
 Lee la frase y toca su dibujo.|Lee la frase y toca su dibujo. Si una palabra cuesta, tócala para oírla.|¡Muy bien leído!|Escucha la frase:|Busca su dibujo.
 Ordena las palabras.|¡Has ordenado la frase entera!|¿Qué palabra va ahora?|Lee la frase. Si quieres, toca el altavoz para escucharla.|Lee la frase.|¡Has entendido el cuento!|Piensa en el cuento:
+El reto del día.|¡Has conseguido el reto del día!|El reto de hoy ya está hecho. Mañana habrá otro.|Ha crecido una flor en tu jardín.|¡Tu flor es de oro!|¡Jardín completo!|Has ganado una pegatina especial.|Mi jardín.|Cada día que juegas crece una flor.
 `.trim().split(/[|\n]/).map(s => s.trim()).filter(Boolean);
 
 const out = {};

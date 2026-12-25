@@ -2,8 +2,8 @@
    la caché solo se usa sin conexión. Los clips de voz son la excepción: no cambian, así que se
    guardan aparte y se sirven primero desde la caché. VOZ_V es la huella de las grabaciones: la escribe
    tools/cortar-voz.py y va en la dirección de cada clip, para que nunca suene una copia antigua. */
-const CACHE = 'bosque-letras-v11';
-const VOZ_V = '2da2d145';
+const CACHE = 'bosque-letras-v12';
+const VOZ_V = 'b112b9f7';
 const VOZ = 'bosque-voz-' + VOZ_V;
 importScripts('js/voces.js?v=' + VOZ_V);
 const FONTS = ['andika-latin-400', 'andika-latin-700', 'baloo-2-latin-600', 'baloo-2-latin-800', 'nunito-latin-600', 'nunito-latin-700', 'nunito-latin-900'].map(f => `fonts/${f}-normal.woff2`);

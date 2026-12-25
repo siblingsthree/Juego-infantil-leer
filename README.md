@@ -174,3 +174,9 @@ En `piloto/` están la guía para las familias, el protocolo para quien coordina
 ## Propósito
 
 Este juego no tiene fin comercial y no lo tendrá: es gratuito, sin publicidad, sin cuentas y sin recogida de datos, con licencia CC BY-NC-SA para que nadie pueda cerrarlo ni venderlo. Si trabajas en una entidad educativa o de atención a dificultades de aprendizaje y quieres revisarlo, adaptarlo o pilotarlo, el material de `piloto/propuesta-entidad.md` resume qué pedimos y qué ofrecemos.
+
+## Reto del día y jardín
+
+- **Jardín**: crece una flor cada día que se juega. Las flores no se pierden si un día no se juega. Con 7 flores hay una pegatina especial y empieza un jardín nuevo.
+- **Reto del día**: un juego corto que cambia con la fecha y usa las letras que ya conoce. Al terminarlo, la flor de ese día es de oro.
+- Los días seguidos solo aparecen en el informe para la familia. Todo se puede apagar en Ajustes.

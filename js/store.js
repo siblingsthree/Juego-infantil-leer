@@ -3,7 +3,7 @@
    en navegación privada o con datos bloqueados el juego sigue funcionando sin guardar. */
 const Settings = (() => {
   const KEY = 'bosque-letras:settings';
-  const DEFAULTS = { caseMode: 'upper', rate: 0.9, voiceURI: null, voiceMode: 'lia', freeMode: false, soundFx: true, twoTap: true, sessionMinutes: 10, childName: '', traceStrict: 0 };
+  const DEFAULTS = { caseMode: 'upper', rate: 0.9, voiceURI: null, voiceMode: 'lia', freeMode: false, soundFx: true, twoTap: true, sessionMinutes: 10, daily: true, childName: '', traceStrict: 0 };
   let cache = null;
   function get() {
     if (cache) return cache;
@@ -31,6 +31,8 @@ const Progress = (() => {
     data.misses = data.misses || {};
     data.sessions = data.sessions || [];
     data.tests = data.tests || [];
+    // Jardín: un día jugado = una flor. Quien ya jugaba antes empieza con las flores de sus días guardados.
+    if (!Array.isArray(data.garden)) data.garden = [...new Set(data.sessions.map(s => s.day))].map(day => ({ day }));
     return data;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(load())); } catch (e) { /* sin almacenamiento */ } }
@@ -48,12 +50,39 @@ const Progress = (() => {
   function miss(key) { const d = load(); d.misses[key] = (d.misses[key] || 0) + 1; save(); }
   function hardest(n = 5) { return Object.entries(load().misses).sort((a, b) => b[1] - a[1]).slice(0, n); }
   /* Sesiones: minutos jugados por día. */
+  function today(offset = 0) { // fecha del dispositivo, no la de Greenwich: el día cambia a medianoche en casa
+    const t = new Date(); t.setDate(t.getDate() + offset);
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  }
   function logSession(minutes) {
-    const d = load(); const day = new Date().toISOString().slice(0, 10);
+    const d = load(); const day = today();
     const last = d.sessions[d.sessions.length - 1];
     if (last && last.day === day) last.minutes += minutes; else d.sessions.push({ day, minutes });
     if (d.sessions.length > 60) d.sessions.splice(0, d.sessions.length - 60);
     save();
+  }
+  /* Jardín y reto del día. Las flores no se pierden nunca: a los 5 años no decide ella si hoy se juega. */
+  function plant(gold) {
+    const g = load().garden;
+    let f = g.find(x => x.day === today());
+    const fresh = !f;
+    if (fresh) { f = { day: today() }; g.push(f); }
+    if (gold) f.gold = true;
+    save();
+    return { fresh, full: fresh && g.length % 7 === 0 };
+  }
+  function challengeDone() { return load().garden.some(x => x.day === today() && x.gold); }
+  /* Las 7 plazas del jardín en curso. El jardín lleno se sigue viendo hasta que crece la flor siguiente. */
+  function garden() {
+    const g = load().garden, from = g.length ? Math.floor((g.length - 1) / 7) * 7 : 0;
+    return { total: g.length, gardens: Math.floor(g.length / 7), flowers: g.slice(from, from + 7) };
+  }
+  /* Días seguidos: solo para el informe de la familia. Si hoy aún no ha jugado, cuenta hasta ayer. */
+  function streak() {
+    const days = new Set(load().garden.map(x => x.day));
+    let n = 0;
+    for (let i = days.has(today()) ? 0 : -1; days.has(today(i)); i--) n++;
+    return n;
   }
   /* Repaso: lecciones completadas hace más tiempo (intervalos crecientes: 1, 3, 7 sesiones). */
   function dueForReview(n = 3) {
@@ -82,7 +111,7 @@ const Progress = (() => {
   }
   function knownLetters() { return [...DATA.VOWELS, ...knownConsonants()]; }
   function worldDone(world) { return world.lessons.filter(l => stars(l.id) > 0).length; }
-  function reset() { data = { lessons: {}, stickers: [], misses: {}, sessions: [], tests: [] }; save(); }
+  function reset() { data = { lessons: {}, stickers: [], misses: {}, sessions: [], tests: [], garden: [] }; save(); }
   function addTest(t) { const d = load(); d.tests.push(t); save(); }
-  return { load, stars, complete, miss, hardest, logSession, dueForReview, startFrom, isUnlocked, worldDone, reset, knownConsonants, knownLetters, addTest };
+  return { load, stars, complete, miss, hardest, logSession, dueForReview, startFrom, isUnlocked, worldDone, reset, knownConsonants, knownLetters, addTest, today, plant, challengeDone, garden, streak };
 })();

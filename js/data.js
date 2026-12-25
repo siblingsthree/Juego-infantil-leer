@@ -3,7 +3,7 @@
    Orden de consonantes según el método silábico habitual en español:
    primero las de trazo y sonido más sencillos (m, p, s, l, t, n, d). */
 const DATA = (() => {
-  const VERSION = '2026-12-25.25';
+  const VERSION = '2026-12-25.26';
   const VOWELS = ['a', 'e', 'i', 'o', 'u'];
   const CONSONANTS = ['m', 'p', 's', 'l', 't', 'n', 'd', 'f', 'r', 'b', 'c', 'g', 'v', 'z', 'ñ', 'j', 'y', 'h', 'qu', 'ch', 'll'];
   // Consonantes continuas (se pueden alargar: mmm, sss): más fáciles para oír el sonido inicial.
@@ -291,5 +291,16 @@ const DATA = (() => {
     game: () => 'Jugad al "veo veo" con sonidos: "veo veo una cosa que empieza por sss".',
   };
 
-  return { CONSONANT_LESSONS, soundKey, deaccent, graphemes, SAME_START, VERSION, VOWELS, CONSONANTS, CONTINUOUS, LETTERS, WORDS, WORLDS, SENTENCES, STORIES, INVERSE, BLENDS_L, BLENDS_R, PRAISES, PRAISES_RETRY, RETRY, FAMILY_TIPS, syllablesFor, wordByText, initialWords, syllableCountWords };
+  /* Reto del día: un juego corto que cambia con la fecha y usa las letras que ya conoce.
+     Con menos de dos consonantes aprendidas solo salen los juegos que no piden leer palabras. */
+  const CHALLENGES = ['g-inicial', 'g-cual', 'g-palmadas', 'g-perdida', 'g-caza', 'g-dictado', 'g-parejas'];
+  const CHALLENGES_EASY = ['g-inicial', 'g-palmadas', 'g-caza', 'g-parejas'];
+  function challengeFor(day, easy) {
+    const [y, m, d] = day.split('-').map(Number), list = easy ? CHALLENGES_EASY : CHALLENGES;
+    return WORLDS.find(w => w.id === 'juegos').lessons.find(l => l.id === list[Math.round(Date.UTC(y, m - 1, d) / 86400000) % list.length]);
+  }
+  /* Pegatina especial por cada jardín de 7 flores. */
+  const PRIZES = ['🦄', '🐬', '🦊', '🐼', '🦁', '🐧', '🦕', '🐨', '🦚', '🐙', '🦩', '🐳', '🦉', '🐿️', '🦔', '🐝', '🦜', '🐘', '🦒', '🐠', '🦢', '🐞', '🦖', '🌈'];
+
+  return { CHALLENGES, CHALLENGES_EASY, challengeFor, PRIZES, CONSONANT_LESSONS, soundKey, deaccent, graphemes, SAME_START, VERSION, VOWELS, CONSONANTS, CONTINUOUS, LETTERS, WORDS, WORLDS, SENTENCES, STORIES, INVERSE, BLENDS_L, BLENDS_R, PRAISES, PRAISES_RETRY, RETRY, FAMILY_TIPS, syllablesFor, wordByText, initialWords, syllableCountWords };
 })();
