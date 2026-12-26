@@ -222,8 +222,8 @@ const App = (() => {
   }
 
   /* ---------- Ajustes para padres (con puerta parental) ---------- */
-  function openModal(html) { modal.innerHTML = `<div class="modal-card">${html}</div>`; modal.hidden = false; }
-  function closeModal() { modal.hidden = true; modal.innerHTML = ''; }
+  function openModal(html) { Listen.stop(); modal.innerHTML = `<div class="modal-card">${html}</div>`; modal.hidden = false; }
+  function closeModal() { Listen.stop(); modal.hidden = true; modal.innerHTML = ''; }
   modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
 
   function parentGate() {

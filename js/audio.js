@@ -129,6 +129,7 @@ const Voice = (() => {
   /* Dice un texto. La promesa se cumple al terminar o al ser interrumpida por otra frase. */
   function say(text, opts = {}) {
     if (!text) return Promise.resolve();
+    Listen.stop(); // Lía nunca habla con el micrófono abierto: se oiría a sí misma
     stop();
     if (recorded()) {
       const clips = plan(text);
@@ -200,7 +201,12 @@ const Listen = (() => {
   const supported = !!SR;
   let active = null;
 
-  function stop() { if (active) { try { active.abort(); } catch (e) { /* nada */ } active = null; } }
+  /* Apaga el micrófono ya. Quien esperaba la respuesta recibe el estado 'stopped' y no debe decir nada.
+     Regla: el micrófono solo está encendido mientras el botón dice "Te escucho…". Cada escucha se cierra
+     con abort() aunque ya haya resultado, porque Safari no siempre se apaga ni avisa (onend) por su cuenta. */
+  function stop() { if (active) active('stopped'); }
+  addEventListener('pagehide', stop);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 
   let listen = function ({ lang = 'es-ES', timeout = 7000, onInterim = () => {} } = {}) {
     return new Promise(resolve => {
@@ -209,36 +215,45 @@ const Listen = (() => {
       Voice.stop();
       let rec;
       try { rec = new SR(); } catch (e) { return resolve({ status: 'error', alternatives: [] }); }
-      active = rec;
       rec.lang = lang; rec.interimResults = true; rec.maxAlternatives = 5; rec.continuous = false;
       let finals = [], interim = '', settled = false;
       const finish = (status) => {
         if (settled) return; settled = true;
-        clearTimeout(timer); active = null;
+        clearTimeout(timer); clearTimeout(grace);
+        if (active === finish) active = null;
+        off();
         Sfx.resume();
-        const alts = finals.length ? finals : (interim ? [interim] : []);
+        const alts = status === 'stopped' ? [] : finals.length ? finals : (interim ? [interim] : []);
         resolve({ status: alts.length ? 'result' : status, alternatives: alts });
       };
-      rec.onaudiostart = () => { last.audio = true; };
+      const off = () => { try { rec.abort(); } catch (e) { /* nada */ } };
+      let grace = 0;
+      active = finish;
+      rec.onaudiostart = () => { if (settled) return off(); last.audio = true; };
       rec.onsoundstart = () => { last.sound = true; };
       rec.onspeechstart = () => { last.speech = true; };
       const timer = setTimeout(() => { try { rec.stop(); } catch (e) { /* nada */ } setTimeout(() => finish('nospeech'), 1500); }, timeout);
       rec.onresult = e => {
+        if (settled) return;
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
           if (r.isFinal) { for (let j = 0; j < r.length; j++) finals.push(r[j].transcript); }
           else { interim = r[0].transcript; onInterim(interim); }
         }
+        // Con una respuesta definitiva no se espera a que el navegador cierre: se cierra aquí.
+        if (finals.length) { clearTimeout(grace); grace = setTimeout(() => finish('result'), 400); }
       };
       rec.onerror = e => {
+        if (settled) return;
         const code = (e && e.error) || 'error';
         last.error = code;
         finish(code === 'not-allowed' || code === 'service-not-allowed' ? 'denied' : code === 'no-speech' ? 'nospeech' : code === 'network' ? 'network' : code === 'audio-capture' ? 'nomic' : 'error');
       };
-      rec.onstart = () => { last.started = true; };
+      rec.onstart = () => { if (settled) return off(); last.started = true; };  // arrancó tarde: se apaga
       rec.onend = () => finish('nospeech');
       // Se pausa el motor de sonidos (iOS no captura el micrófono con Web Audio activo) y se arranca.
       Sfx.suspend().then(() => {
+        if (settled) return;
         try { rec.start(); } catch (e) { last.error = String(e && e.message || e); finish('error'); }
       });
     });

@@ -124,6 +124,10 @@ El progreso y los ajustes se guardan en el navegador del dispositivo (localStora
 2. Haz push a `master` (o `main`). El flujo `.github/workflows/pages.yml` publica la web.
 3. Abre la URL que aparece en el flujo. Desde el móvil, "Añadir a pantalla de inicio" la instala como app.
 
+## Micrófono
+
+El micrófono solo está encendido mientras el botón dice "Te escucho…". Se apaga al reconocer una respuesta, a los 7 segundos de silencio (8,5 como mucho), al pulsar "Ya lo dije" o "Siguiente", al salir de la pantalla, cuando Lía habla y al cambiar de app o bloquear el aparato. `node tools/prueba-micro.js` lo comprueba con un micrófono simulado que, como Safari en iPhone, no se cierra por su cuenta.
+
 ## Versión
 
 El número de versión (`VERSION` en `js/data.js`) se muestra en pequeño abajo a la derecha de todas las pantallas y en los ajustes. Súbelo en cada cambio que publiques: es la forma de saber que el dispositivo no está mostrando una copia antigua.

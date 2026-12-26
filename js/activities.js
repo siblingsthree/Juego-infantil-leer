@@ -503,7 +503,7 @@ function speakActivity({ kind, target, display, promptText, promptSpoken, modelS
         heard.textContent = '';
         const res = await Listen.listen({ onInterim: t => { heard.textContent = `Oigo: «${t}»`; } });
         mic.classList.remove('listening'); mic.querySelector('.mic-label').textContent = 'Dilo tú'; busy = false;
-        if (done) return;
+        if (done || res.status === 'stopped') return;
         if (res.status === 'result') {
           const hit = Listen.matches(res.alternatives, target, { kind });
           heard.textContent = `He oído: «${res.alternatives[0].trim()}»`;
@@ -527,7 +527,7 @@ function speakActivity({ kind, target, display, promptText, promptSpoken, modelS
         if (attempts >= 1) addSelf();
         if (attempts >= 2) addSkip();
         if (selfBtn) selfBtn.onclick = async () => { if (done) return; done = true; api.sfx('ok'); await Promise.race([api.say(modelSpoken), U.wait(4000)]); resolve(false); };
-        if (skipBtn) skipBtn.onclick = () => { if (done) return; done = true; resolve(false); };
+        if (skipBtn) skipBtn.onclick = () => { if (done) return; done = true; Listen.stop(); resolve(false); };
       };
       if (selfBtn) selfBtn.onclick = async () => { if (done) return; done = true; api.sfx('ok'); await Promise.race([api.say(modelSpoken), U.wait(4000)]); resolve(false); };
     });
